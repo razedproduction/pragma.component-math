@@ -73,7 +73,10 @@ jobs:
       - name: audit
         shell: bash
         run: |
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
+          # The unsafe budget is compared with the base; a base without layers.toml (the first PR)
+          # has no budget to compare with.
+          if [ "${{ github.event_name }}" = "pull_request" ] &&
+             git cat-file -e "${{ github.event.pull_request.base.sha }}:layers.toml" 2>/dev/null; then
             git show "${{ github.event.pull_request.base.sha }}:layers.toml" > "$RUNNER_TEMP/base-layers.toml"
             python tools/audit_workspace.py . "--unsafe-baseline=$RUNNER_TEMP/base-layers.toml"
           else

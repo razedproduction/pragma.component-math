@@ -36,8 +36,9 @@ jobs:
         env:
           RUSTFLAGS: -D warnings -C target-cpu=native
           CARGO_TARGET_DIR: target/native
-      # Without `std` the platform's float methods do not exist: the compile-time half of the
-      # guard of DECISIONS #9 / #22 (clippy's `disallowed-methods` is the other half).
+      # The library built without the `std` feature (from M1) has no `std` in its graph, so the
+      # platform's float methods do not exist there: one half of the guard of DECISIONS #22
+      # (clippy's `disallowed-methods` is the other, for builds where `std` is linked).
       - run: cargo clippy --workspace --all-targets --no-default-features -- -D warnings
       - run: cargo doc --workspace --no-deps --all-features
 

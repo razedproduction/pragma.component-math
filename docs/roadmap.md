@@ -4,16 +4,17 @@ The principle, as in pragma.core and the other components: **a vertical slice be
 The order of M1–M3 follows the consumers found in [adoption.md](adoption.md) (DECISIONS #20):
 ui's M1 needs M1 here, the renderer's M2–M3 needs M2–M3, audio's public API (`Vec3`, `Quat`,
 `Transform`) needs M1–M3 before audio's own M1 exposes its forked types.
-The central promise — the same bits on every platform — was proven first, on the scalar layer
-(M0), and every later milestone extends the same golden suite instead of adding a new kind of
-check.
+M0 is **design only**: no code, only the decisions, the docs and the infrastructure that will
+check the code. The central promise — the same bits on every platform — is built first, on the
+scalar layer (M1), and every later milestone extends the same golden suite instead of adding a
+new kind of check.
 
 Legend: ✅ done · 🚧 in progress · 📋 planned
 
 | Milestone | Version | Essence | Status |
 |---|---|---|---|
-| M0 | 0.0.1 | Foundation and the deterministic scalar layer | ✅ |
-| M1 | 0.1.0 | Vectors, `Rect` — what the UI's M1 needs | 📋 |
+| M0 | 0.0.1 | Design and infrastructure, no code | ✅ |
+| M1 | 0.1.0 | The deterministic scalar layer, vectors, `Rect` — what the UI's M1 needs | 📋 |
 | M2 | 0.2.0 | Quaternions, matrices, projections, `Affine2` | 📋 |
 | M3 | 0.3.0 | Transforms (incl. `LargeTransform`), bounds, intersection and culling, batch functions | 📋 |
 | M4 | 0.4.0 | Interop and an integration example with the siblings | 📋 |
@@ -29,18 +30,33 @@ Legend: ✅ done · 🚧 in progress · 📋 planned
 - [x] `deny.toml`, `layers.toml`, `tools/audit_workspace.py` (from pragma.component-rhi)
 - [x] CI: Windows + Linux, fmt, clippy, test in debug / release / release with
       `target-cpu=native`, doc, MSRV, deny, audit
-- [x] Docs: README, architecture, roadmap, DECISIONS (#1–#18), CONTRIBUTING, CHANGELOG
+- [x] Docs: README, architecture, roadmap, adoption survey, DECISIONS (#1–#26), CONTRIBUTING,
+      CHANGELOG
 - [x] **Decisions:** boundaries, no dependency on pragma.core, conventions, determinism model,
-      layout, failure model, verification (DECISIONS #1–#18)
-- [x] `scalar`: the sealed `Real` trait and deterministic elementary, rounding and interpolation
-      functions on the pinned `libm`
-- [x] The determinism golden suite (`tests/determinism.rs`, one hash file for every platform)
-      and accuracy / edge-case property tests
+      layout, failure model, verification (DECISIONS #1–#18); the ecosystem survey and adoption
+      (#19–#21); the findings of the design review — exact operations and own kernels, natural
+      alignment, NaN canonicalization, Euler and GPU writers, the full scalar list (#22–#26)
+- [x] A design prototype (not kept) that measured the determinism model and the speedups of #22
+      and #23
+- [x] The crate is an empty `#![no_std]` skeleton so that CI, `cargo deny` and the audit run
 
-## M1 — Vectors (0.1.0) 📋
+## M1 — Scalar layer and vectors (0.1.0) 📋
+
+- [ ] `scalar` (DECISIONS #9, #22, #26): the sealed `Real` trait, the functions of
+      architecture §4 on the pinned `libm`; `sqrt` via `llvm.sqrt` under the `std` feature, magic
+      roundings, bit `abs`/`copysign`, two-select `clamp`; the own f32 `sin`/`cos`/`sin_cos`
+      kernel and `sin_cos_slice`; `powi` by square-and-multiply; `canonical_bits` on integer bits
+      (#24)
+- [ ] Every exact operation that differs from `libm` verified bit-for-bit against it,
+      exhaustively over all 2^32 `f32` inputs (an `#[ignore]` test run in the release CI job)
+- [ ] The guard (#22): clippy `disallowed-methods` for the inherent float transcendentals and the
+      `--no-default-features` CI build
+- [ ] The determinism golden suite (`tests/determinism.rs`, one hash file for every platform):
+      every public function, integer results hashed as integers (#26); accuracy and edge-case
+      property tests
 
 - [ ] A macro family generating `Vec2/3/4`, `DVec2/3/4`, `IVec2/3/4`, `UVec2/3/4`, `BVec2/3/4`
-      with the layout of DECISIONS #11 (compile-time `size_of`/`align_of` assertions)
+      with natural alignment (DECISIONS #11, #23; compile-time `size_of`/`align_of` assertions)
 - [ ] Operators (vector ∘ vector, vector ∘ scalar, scalar ∘ vector, assign forms, `Neg`);
       wrapping integer operators, `checked_*` / `saturating_*` / `wrapping_*`, `checked_div`
 - [ ] `dot`, `cross`, `length`, `length_squared`, `distance`, `try_normalize`, `normalize_or`,
@@ -52,7 +68,8 @@ Legend: ✅ done · 🚧 in progress · 📋 planned
 - [ ] Conversions: arrays, tuples, `as_dvec*` / `as_vec*` (explicit narrowing),
       `as_ivec*` (saturating, `None`-returning `try_` variants), `extend` / `truncate`, swizzles for
       the common cases (`xy`, `xz`, `xyz`) — not the full combinatorial set
-- [ ] Byte encoding: `to_array`, `write_le_bytes`, `from_le_bytes` (DECISIONS #18)
+- [ ] Byte encoding: `to_array`, `write_le_bytes`, `from_le_bytes` (DECISIONS #18);
+      `write_wgsl_bytes` (`Vec3` padded to 16 bytes; DECISIONS #25)
 - [ ] `Rect`/`DRect` (DECISIONS #19): `from_min_size`, `size`, `center`, `contains`,
       `intersect` → `Option`, `union`, `inflate`, `round_out` / `round_in` to pixels
 - [ ] Golden suite and proptests extended to every vector function
@@ -60,13 +77,14 @@ Legend: ✅ done · 🚧 in progress · 📋 planned
 ## M2 — Quaternions, matrices, projections (0.2.0) 📋
 
 - [ ] `Quat`/`DQuat`: `from_axis_angle`, `from_rotation_x/y/z`, `from_euler(yaw, pitch, roll)` /
-      `to_euler` (YXZ), `from_rotation_arc` (antiparallel inputs handled), `from_mat3`,
+      `to_euler` (YXZ intrinsic, `q = q_y·q_x·q_z`, roll = 0 at the poles; #25), `FACING_FLIP`, `from_rotation_arc` (antiparallel inputs handled), `from_mat3`,
       `look_to_rh`, `mul_vec3`, `conjugate`, `inverse`, `slerp` (shortest path), `nlerp`,
       `angle_between`, `to_axis_angle`
 - [ ] `Mat2/3/4` and `DMat*`: products, `transpose`, `determinant`, `try_inverse` (with a
       relative singularity threshold), `from_cols`, `from_quat`, `from_scale_rotation_translation`
       and back (`to_scale_rotation_translation` → `Option` for degenerate scale),
-      `transform_point3`, `transform_vector3`, `project_point3`
+      `transform_point3`, `transform_vector3`, `project_point3`; `Mat3::write_wgsl_bytes`
+      (48 bytes; #25)
 - [ ] Projections and views (DECISIONS #8): `perspective_rh`, `perspective_infinite_reverse_rh`,
       `orthographic_rh`, `look_to_rh`, `look_at_rh`; tests against hand-derived clip-space values
       and against the `pragma_rhi` null backend's depth convention
@@ -76,7 +94,7 @@ Legend: ✅ done · 🚧 in progress · 📋 planned
 
 ## M3 — Transforms, bounds, batch functions (0.3.0) 📋
 
-- [ ] `Affine3`/`DAffine3` and `Transform`/`DTransform` (DECISIONS #16): composition, inverse,
+- [ ] `Affine3`/`DAffine3` and `Transform`/`DTransform` (DECISIONS #16; 40 bytes, #23): composition, inverse,
       `transform_point`, `transform_vector`, conversions between them and to `Mat4`
 - [ ] `LargeTransform` (DECISIONS #19): `relative_to(origin: DVec3) -> Affine3`, composition with
       `Transform`, `to_dtransform`

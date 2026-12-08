@@ -11,14 +11,20 @@ python tools/audit_workspace.py .
 cargo deny check
 ```
 
-## Determinism rules (DECISIONS #9)
+## Determinism rules (DECISIONS #9, #22; they apply from M1, when code arrives)
 
-- Transcendental and rounding functions only through `pragma_math::scalar` (the crate is
-  `no_std`, so `f32::sin` and friends do not compile anyway).
+- Transcendental and rounding functions only through `pragma_math::scalar`. `#![no_std]` alone
+  does not prevent `f32::sin` (it resolves when `std` is in the build graph): clippy
+  `disallowed-methods` and the `--no-default-features` CI build do.
+- An implementation that differs from `libm` (an own kernel, `llvm.sqrt`, magic-number rounding,
+  bit tricks) is allowed only for exactly rounded operations or with a measured accuracy bound,
+  and only with a test that compares it bit-for-bit with `libm` — exhaustively over all `f32`
+  inputs where the function takes one `f32` — and a benchmark that shows the gain.
 - No `mul_add`, no intrinsics, no reductions in a data- or thread-dependent order. Write
   multi-term expressions in the documented order and keep it when refactoring: `(a + b) + c` and
   `a + (b + c)` are different functions.
-- Every new public function goes into the golden suite (`tests/determinism.rs`). If its hash
+- Every new public function goes into the golden suite (`tests/determinism.rs`, from M1);
+  integer results are hashed as integers (#26). If its hash
   changes, either the change is a bug or it is deliberate: then re-bless with
   `PRAGMA_MATH_BLESS=1 cargo test -p pragma_math --test determinism` and explain why in the PR.
   The golden file is one for all platforms: never bless a platform-specific result.

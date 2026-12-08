@@ -17,11 +17,8 @@ publish = false
 [lib]
 bench = false
 
-[dependencies]
-libm = { workspace = true }
-
-[dev-dependencies]
-proptest = { workspace = true }
+# Dependencies arrive with the code that uses them (M1): `libm` (DECISIONS.md #9), and
+# `proptest` for the tests.
 
 [lints]
 workspace = true

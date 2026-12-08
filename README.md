@@ -9,7 +9,7 @@ matrices, transforms and bounds in `f32` and `f64`, with one coordinate conventi
 +Y up, −Z forward), **deterministic across platforms**: the same input bits give the same output
 bits on Windows and Linux, in debug and release, with any CPU features.
 
-It is the bottom layer of the ecosystem: `#![no_std]`, no allocation, no `unsafe`, no panics, one
+It is designed as the bottom layer of the ecosystem: `#![no_std]`, no allocation, no `unsafe`, no panics, one
 dependency (the pure-Rust `libm`, pinned exactly). It does not depend on
 [pragma.core](https://github.com/razedproduction/pragma.core); every other component can depend
 on it.
@@ -25,19 +25,11 @@ on it.
 
 ## Status
 
-**0.0.1 — M0.** The design (architecture, DECISIONS #1–#21, the [ecosystem survey](docs/adoption.md)) and the deterministic scalar layer:
-`pragma_math::scalar` with elementary, rounding and interpolation functions for `f32` and `f64`,
-and the cross-platform golden suite that checks the determinism promise in CI. Vectors (M1),
-quaternions and matrices (M2), transforms and bounds (M3) follow: see the
+**M0 — design only.** The architecture, DECISIONS #1–#26 and the
+[ecosystem survey](docs/adoption.md), plus the infrastructure (CI, `cargo deny`, the layer audit)
+around an empty crate. There is no code yet: the deterministic scalar layer and vectors (M1),
+quaternions and matrices (M2), transforms and bounds (M3) follow — see the
 [roadmap](docs/roadmap.md).
-
-```rust
-use pragma_math::scalar;
-
-// The same bits on every supported platform — unlike f32::sin, which calls the C library.
-let (s, c) = scalar::sin_cos(0.5_f32);
-assert!(scalar::abs_diff_eq(s * s + c * c, 1.0, 1e-6));
-```
 
 ## Conventions
 
@@ -45,10 +37,10 @@ Right-handed, +X right, +Y up, −Z forward; radians; column-major matrices acti
 vectors (`m * v`, `a * b` applies `b` first); quaternions `(x, y, z, w)`; clip space of
 `pragma_rhi` (depth 0..1). The full table is in [architecture §2](docs/architecture.md#2-conventions-decisions-8).
 
-## Reliability
+## Reliability (the design)
 
-- **Deterministic.** `#![no_std]` makes the platform's `sin`/`exp`/`pow` uncallable; transcendentals
-  come from a pinned pure-Rust `libm`; only exactly-rounded IEEE operations otherwise, in a fixed
+- **Deterministic.** Lints and a `no_std` CI build keep the platform's `sin`/`exp`/`pow` out;
+  transcendentals come from a pinned pure-Rust `libm` or own kernels verified against it; only exactly-rounded IEEE operations otherwise, in a fixed
   order, no FMA. One golden hash file is checked on Windows and Linux in debug, release and
   `target-cpu=native` builds ([DECISIONS #9, #17](DECISIONS.md)).
 - **No panics.** Total functions; degenerate input → `try_*` returns `None` or a documented

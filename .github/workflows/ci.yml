@@ -26,15 +26,19 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --all-features -- -D warnings
-      # The determinism golden suite (DECISIONS #17) must give the same hashes on both platforms,
-      # in every profile and with any CPU features: one committed golden file, three builds.
+      # From M1 the determinism golden suite (DECISIONS #17) must give the same hashes on both
+      # platforms, in every profile and with any CPU features: one golden file, three builds; the
+      # exhaustive f32 checks of DECISIONS #22 run in the release build (`--include-ignored`).
       - run: cargo test --workspace --all-features
-      - run: cargo test --workspace --all-features --release
+      - run: cargo test --workspace --all-features --release -- --include-ignored
       - name: test (release, target-cpu=native)
         run: cargo test --workspace --all-features --release --tests
         env:
           RUSTFLAGS: -D warnings -C target-cpu=native
           CARGO_TARGET_DIR: target/native
+      # Without `std` the platform's float methods do not exist: the compile-time half of the
+      # guard of DECISIONS #9 / #22 (clippy's `disallowed-methods` is the other half).
+      - run: cargo clippy --workspace --all-targets --no-default-features -- -D warnings
       - run: cargo doc --workspace --no-deps --all-features
 
   msrv:

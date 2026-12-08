@@ -1,7 +1,7 @@
 # Architecture
 
-Status: §4 (the scalar layer) and the verification of §6 for it are implemented (M0); the rest is
-the intended design, built in M1–M6 (see the [roadmap](roadmap.md)). Every rule here has a row in
+Status: **design only (M0)**. Nothing here is implemented yet; it is built in M1–M6 (see the
+[roadmap](roadmap.md)). Every rule here has a row in
 [`DECISIONS.md`](../DECISIONS.md).
 
 ## 1. Place in the stack
@@ -17,7 +17,8 @@ pragma_math              scalars, vectors, quaternions, matrices, transforms, bo
 `pragma_math` is the **bottom** of the ecosystem and depends on no pragma crate, the core
 included (DECISIONS #2): value types need no threads, and anything — the core, a tool, a build
 script — can use them. Its only runtime dependency is `libm` (#5, #9). It owns no threads, no
-global state and allocates nothing; `#![no_std]`.
+global state and allocates nothing; `#![no_std]`, with an optional `std` feature used only to
+reach the correctly rounded `sqrt` instruction (DECISIONS #22).
 
 Parallelism belongs to the caller: batch functions take slices, and an engine splits a slice into
 pragma.core tasks. Because results are deterministic per element and no batch function reduces
@@ -57,11 +58,15 @@ FFI — Rust code never changes it).
    keeps the order of operations, so vector and scalar code give the same bits.
 2. **Everything else comes from one pure-Rust implementation.** `sin`, `exp`, `atan2`, `pow`, …
    from `std` call the platform's C library (glibc vs the MSVC CRT), which differ in the last
-   bit. The crate is `#![no_std]`, so those methods **do not exist** in it — a contributor cannot
-   call them by accident; it is a compile error. Transcendentals go through `scalar::*`, backed
-   by `libm` pinned to `=0.2.16`. Its `arch` feature only substitutes instructions that are
-   themselves correctly rounded (`sqrtss`); since they are inline assembly, LLVM cannot fold or
-   rewrite them either.
+   bit. Transcendentals go through `scalar::*`, backed by `libm` pinned to `=0.2.16`, except
+   where an own kernel is faster with the same accuracy (f32 `sin`/`cos`/`sin_cos`, #22). Only
+   exactly rounded operations may be implemented differently from `libm`: `sqrt` through the
+   `llvm.sqrt` intrinsic (`std` feature; vectorizable, unlike `libm`'s inline-asm `sqrtss`),
+   `floor`/`ceil`/`round`/`trunc` with the 2^23 / 2^52 magic numbers, `abs`/`copysign` on bits —
+   each verified bit-for-bit against `libm` (exhaustively for `f32`). `#![no_std]` alone does
+   **not** keep `f32::sin` out: it resolves whenever `std` is anywhere in the build graph. The
+   guard is therefore two-part: clippy `disallowed-methods` for every inherent float
+   transcendental, and a CI build with `--no-default-features` (#22).
 3. **Fixed evaluation order.** Every multi-term expression is written in one documented order
    (`dot = (x*x + y*y) + z*z`, matrix products row by column left to right). Nothing sums in a
    data-dependent or thread-dependent order.
@@ -70,18 +75,24 @@ FFI — Rust code never changes it).
    everywhere avoids both problems.
 
 **How it is checked.** One golden file of FNV-1a hashes over a fixed input corpus, the same for
-every platform, run in CI on Windows and Linux in three builds (§6). M0 already showed it passing
-in debug, release, `target-cpu=native`, and with Rust 1.88 and 1.99 (two different LLVM versions).
+every platform, run in CI on Windows and Linux in three builds (§6). A design prototype (M0, not kept)
+showed it passing in debug, release, `target-cpu=native`, and with Rust 1.88 and 1.99 (two
+different LLVM versions). NaN payloads are outside the contract; `canonical_bits` canonicalizes
+on the integer bits (`bits & !sign > inf_bits`), because LLVM may fold a float-domain check
+(#24).
 
-## 4. Scalar layer (implemented, M0)
+## 4. Scalar layer (M1)
 
 `pragma_math::scalar` — free functions generic over the sealed trait `Real` (`f32`, `f64`):
 
-- elementary: `sin cos sin_cos tan asin acos atan atan2 exp exp2 ln log2 log10 pow sqrt cbrt hypot`;
-- rounding and sign: `floor ceil round trunc fract abs copysign`;
+- elementary: `sin cos sin_cos tan asin acos atan atan2 exp exp2 exp_m1 ln ln_1p log2 log10 pow
+  powi sqrt cbrt hypot sinh cosh tanh` (#26);
+- rounding and sign: `floor ceil round trunc fract rem_euclid abs copysign`;
 - comparison and interpolation: `min max` (IEEE `minNum`/`maxNum`), `clamp` (never panics; NaN
   stays NaN), `saturate`, `lerp` (exact at both ends), `inverse_lerp` and `remap` (`None` on an
-  empty range), `smoothstep`, `wrap_angle` (−π..π), `to_radians`, `to_degrees`;
+  empty range), `smoothstep`, `wrap_angle` (−π..π), `to_radians`, `to_degrees`; `clamp` is two
+  selects, so it vectorizes (#22);
+- slices: `sin_cos_slice` (branch-free kernel, vectorized; #22);
 - verification helpers: `abs_diff_eq`, `ulp_distance`, `canonical_bits`.
 
 They are free functions on purpose: a trait method `x.sin()` would be shadowed by the inherent
@@ -95,10 +106,10 @@ Concrete types generated by macros for each precision (DECISIONS #10, #11):
 |---|---|---|
 | `Vec2` / `DVec2` | 2 × scalar | |
 | `Vec3` / `DVec3` | 3 × scalar, **12 / 24 bytes** | no padding: dense ECS columns, vertices, packets |
-| `Vec4` / `DVec4` | 4 × scalar, align 16 / 8 | |
+| `Vec4` / `DVec4` | 4 × scalar, natural alignment (4 / 8) | (DECISIONS #23) |
 | `IVec2..4`, `UVec2..4` | `i32` / `u32` | wrapping operators, no `/` `%` (DECISIONS #14) |
 | `BVec2..4` | `bool` | results of component-wise comparisons, `select` |
-| `Quat` / `DQuat` | `(x, y, z, w)`, align 16 / 8 | `from_axis_angle`, `from_rotation_arc` (antiparallel handled), `from_euler`/`to_euler` (YXZ), `slerp`, `nlerp`, `look_to` |
+| `Quat` / `DQuat` | `(x, y, z, w)`, natural alignment | `from_axis_angle`, `from_rotation_arc` (antiparallel handled), `from_euler`/`to_euler` (YXZ intrinsic, `q = q_y·q_x·q_z`, #25), `FACING_FLIP` (glTF +Z facing), `slerp`, `nlerp`, `look_to` |
 | `Mat2`, `Mat3`, `Mat4` / `DMat*` | column-major columns | `try_inverse`, `determinant`, `transpose`, projections and views on `Mat4` |
 | `Affine3` / `DAffine3` | `Mat3` + `Vec3` | exact composition, any scale/shear (DECISIONS #16) |
 | `Transform` / `DTransform` | `Vec3` translation, `Quat` rotation, `Vec3` scale | what editors and ECS store; `to_affine`, `to_mat4`, `try_inverse` |
@@ -128,8 +139,10 @@ response and broad phases are physics, out of scope (DECISIONS #1).
 
 - `#[inline]` on every small function; no allocation, no dynamic dispatch, no branches in hot
   paths (`select` over `BVec`).
-- 16-byte alignment of 4-wide types (aligned vector loads, WGSL-compatible layout); dense 12-byte
-  `Vec3`.
+- Natural alignment everywhere (DECISIONS #23): `Transform` is 40 bytes, `LargeTransform` 56;
+  over-aligning to 16 cost 14–28 % in transform composition in the prototype. GPU layouts come
+  from explicit writers (`write_wgsl_bytes`: `Vec3` padded to 16, `Mat3` as 48 bytes; #25), not
+  from the in-memory layout. Dense 12-byte `Vec3`.
 - No intrinsics: scalar code that LLVM auto-vectorizes, which preserves the order of operations
   and therefore determinism. The vectorization that matters for an engine — across thousands of
   objects — comes from **batch functions** over slices: `transform_points`, `transform_vectors`,

@@ -1,0 +1,24 @@
+[package]
+name = "pragma_math"
+description = "Deterministic math for the pragma ecosystem: vectors, quaternions, matrices, transforms and bounds in f32/f64, in pure Rust"
+readme = "README.md"
+documentation = "https://docs.rs/pragma_math"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+keywords.workspace = true
+categories.workspace = true
+# Unpublished until the API review (DECISIONS.md #4).
+publish = false
+
+[lib]
+bench = false
+
+# Dependencies arrive with the code that uses them (M1): `libm` (DECISIONS.md #9), and
+# `proptest` for the tests.
+
+[lints]
+workspace = true

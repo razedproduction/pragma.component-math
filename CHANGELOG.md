@@ -4,6 +4,12 @@ The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versioni
 
 ## [Unreleased]
 
+### Added
+
+- `docs/adoption.md`: a survey of every pragma component's own and planned math and how each
+  moves onto `pragma_math`; DECISIONS #19 (`Affine2`, `Rect`, `LargeTransform`, optional far
+  plane, SoA batches, `projected_radius`), #20 (the adoption rule), #21 (colors, open).
+
 ## [0.0.1] - 2026-12-08
 
 Repository foundation (roadmap M0), unpublished.

@@ -25,7 +25,7 @@ on it.
 
 ## Status
 
-**0.0.1 — M0.** The design (architecture, DECISIONS #1–#18) and the deterministic scalar layer:
+**0.0.1 — M0.** The design (architecture, DECISIONS #1–#21, the [ecosystem survey](docs/adoption.md)) and the deterministic scalar layer:
 `pragma_math::scalar` with elementary, rounding and interpolation functions for `f32` and `f64`,
 and the cross-platform golden suite that checks the determinism promise in CI. Vectors (M1),
 quaternions and matrices (M2), transforms and bounds (M3) follow: see the
@@ -70,6 +70,7 @@ The toolchain is pinned in `rust-toolchain.toml` (1.99.0); the MSRV is 1.88. See
 
 - [Architecture](docs/architecture.md)
 - [Roadmap](docs/roadmap.md)
+- [Adoption across the ecosystem](docs/adoption.md)
 - [Decision log](DECISIONS.md)
 - [Changelog](CHANGELOG.md)
 - [Contributing](CONTRIBUTING.md)

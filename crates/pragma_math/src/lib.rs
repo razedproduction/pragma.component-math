@@ -11,7 +11,7 @@
 //!   functions for `f32` and `f64` — the same bits on every supported platform (DECISIONS.md #9,
 //!   #22).
 //! - **Value types**: vectors, quaternions, matrices, `Affine2`/`Affine3`, `Transform`,
-//!   `LargeTransform`, `Rect`, `Aabb`, `Sphere`, `Plane`, `Ray`, `Frustum`, in one coordinate
+//!   `Isometry3`, `LargeTransform`, `Rect`, `Aabb`, `Sphere`, `Plane`, `Ray`, `Frustum`, in one coordinate
 //!   convention (right-handed, +Y up, −Z forward; DECISIONS.md #8, #25).
 //! - **Batch functions** over slices for the engine's hot loops (DECISIONS.md #12, #19).
 //!

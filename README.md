@@ -25,7 +25,7 @@ on it.
 
 ## Status
 
-**M0 — design only.** The architecture, DECISIONS #1–#26 and the
+**M0 — design only.** The architecture, DECISIONS #1–#27 and the
 [ecosystem survey](docs/adoption.md), plus the infrastructure (CI, `cargo deny`, the layer audit)
 around an empty crate. There is no code yet: the deterministic scalar layer and vectors (M1),
 quaternions and matrices (M2), transforms and bounds (M3) follow — see the

@@ -4,6 +4,11 @@ The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versioni
 
 ## [Unreleased]
 
+### Added
+
+- DECISIONS #27: `Isometry3`/`DIsometry3`, the rigid pose (rotation and translation, no scale)
+  for physics bodies, audio's physics contract and snapshots; planned for M3.
+
 ## [0.0.1] - 2026-12-08
 
 Repository foundation (roadmap M0): design only, no code; unpublished.

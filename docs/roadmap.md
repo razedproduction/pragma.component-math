@@ -16,7 +16,7 @@ Legend: ✅ done · 🚧 in progress · 📋 planned
 | M0 | 0.0.1 | Design and infrastructure, no code | ✅ |
 | M1 | 0.1.0 | The deterministic scalar layer, vectors, `Rect` — what the UI's M1 needs | 📋 |
 | M2 | 0.2.0 | Quaternions, matrices, projections, `Affine2` | 📋 |
-| M3 | 0.3.0 | Transforms (incl. `LargeTransform`), bounds, intersection and culling, batch functions | 📋 |
+| M3 | 0.3.0 | Transforms (incl. `LargeTransform`, `Isometry3`), bounds, intersection and culling, batch functions | 📋 |
 | M4 | 0.4.0 | Interop and an integration example with the siblings | 📋 |
 | M5 | 0.5.0 | Hardening: accuracy suite, benchmarks and the bench gate, semver | 📋 |
 | M6 | 1.0.0 | API review, publication | 📋 |
@@ -30,12 +30,13 @@ Legend: ✅ done · 🚧 in progress · 📋 planned
 - [x] `deny.toml`, `layers.toml`, `tools/audit_workspace.py` (from pragma.component-rhi)
 - [x] CI: Windows + Linux, fmt, clippy, test in debug / release / release with
       `target-cpu=native`, doc, MSRV, deny, audit
-- [x] Docs: README, architecture, roadmap, adoption survey, DECISIONS (#1–#26), CONTRIBUTING,
+- [x] Docs: README, architecture, roadmap, adoption survey, DECISIONS (#1–#27), CONTRIBUTING,
       CHANGELOG
 - [x] **Decisions:** boundaries, no dependency on pragma.core, conventions, determinism model,
       layout, failure model, verification (DECISIONS #1–#18); the ecosystem survey and adoption
       (#19–#21); the findings of the design review — exact operations and own kernels, natural
-      alignment, NaN canonicalization, Euler and GPU writers, the full scalar list (#22–#26)
+      alignment, NaN canonicalization, Euler and GPU writers, the full scalar list (#22–#26); the rigid
+      pose `Isometry3` (#27)
 - [x] A design prototype (not kept) that measured the determinism model and the speedups of #22
       and #23
 - [x] The crate is an empty `#![no_std]` skeleton so that CI, `cargo deny` and the audit run
@@ -96,6 +97,10 @@ Legend: ✅ done · 🚧 in progress · 📋 planned
 
 - [ ] `Affine3`/`DAffine3` and `Transform`/`DTransform` (DECISIONS #16; 40 bytes, #23): composition, inverse,
       `transform_point`, `transform_vector`, conversions between them and to `Mat4`
+- [ ] `Isometry3`/`DIsometry3` (DECISIONS #27): composition, total `inverse`, `renormalize`,
+      `interpolate`, `transform_point`/`transform_vector`, `to_transform`/`to_affine`/`to_mat4`,
+      `Transform::rigid_part`, `DIsometry3::relative_to`; proptests: `a * a.inverse() ≈ IDENTITY`,
+      agreement with `Transform` at unit scale
 - [ ] `LargeTransform` (DECISIONS #19): `relative_to(origin: DVec3) -> Affine3`, composition with
       `Transform`, `to_dtransform`
 - [ ] `Aabb`, `Sphere`, `Plane`, `Ray`, `Frustum` (from a view-projection matrix, reverse-Z

@@ -1,0 +1,58 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.0.1"
+edition = "2024"
+rust-version = "1.88"
+license = "MIT"
+authors = ["razed <razed.production@yandex.ru>"]
+repository = "https://github.com/razedproduction/pragma.component-math"
+keywords = ["gamedev", "math", "linear-algebra", "deterministic", "pragma"]
+categories = ["game-development", "mathematics", "no-std"]
+
+[workspace.dependencies]
+# Internal crates: exact versions (lockstep), as in pragma.core (DECISIONS.md #4).
+pragma_math = { path = "crates/pragma_math", version = "=0.0.1" }
+
+# External - pure Rust only (deny.toml).
+# The only runtime dependency: transcendental functions in software, the same bits on every
+# platform (DECISIONS.md #9). Pinned exactly: a libm update may move the last bit of a result,
+# so it is a reviewed change of the golden hashes, never an implicit `cargo update`.
+libm = { version = "=0.2.16", default-features = false, features = ["arch"] }
+
+# Dev / verification.
+proptest = "1.12.0"
+# Benchmarks (M5, DECISIONS.md #17): the version pragma.core and the sibling components use.
+criterion = "0.8.2"
+
+[workspace.lints.rust]
+missing_docs = "warn"
+missing_debug_implementations = "warn"
+unsafe_code = "forbid"
+unexpected_cfgs = "warn"
+
+[workspace.lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+indexing_slicing = "deny"
+todo = "deny"
+unimplemented = "deny"
+unreachable = "deny"
+dbg_macro = "deny"
+# Integer vectors overflow by an explicit rule, never by a debug-build panic (DECISIONS.md #14).
+arithmetic_side_effects = "deny"
+# Float-to-float conversions are explicit (`as_f32`, `as_f64`), never silent (DECISIONS.md #10).
+cast_possible_truncation = "warn"
+# `a * b + c` must stay two roundings; `mul_add` would be one (DECISIONS.md #12).
+suboptimal_flops = "allow"
+float_cmp = "allow"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+
+[profile.bench]
+debug = true

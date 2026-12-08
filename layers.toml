@@ -1,0 +1,22 @@
+# Workspace layers. A crate may depend only on crates of a strictly lower layer.
+# Exceptions go into [allow], each with an entry in DECISIONS.md.
+# Checked by: python tools/audit_workspace.py .
+#
+# pragma_math is the bottom of the pragma ecosystem: it depends on no pragma crate, pragma.core
+# included (DECISIONS.md #2).
+
+# Crates where unsafe is allowed. Empty: value types need none (DECISIONS.md #6).
+unsafe_allowed = []
+
+[crates]
+pragma_math = 0   # scalars, vectors, quaternions, matrices, transforms, bounds
+
+[allow]
+
+# The `unsafe` budget: the exact number of occurrences of the keyword in a file's code and the
+# decisions that allowed them. Growth only with a new entry in DECISIONS.md.
+[unsafe_budget]
+
+# Deliberately accepted exceptions to the "no C/C++" rule.
+[purity.accepted]
+alloca = "via criterion, a dev dependency of the pragma_math benches only (as pragma.core DECISIONS #17, pragma.component-ecs #16); never reaches users' binaries (DECISIONS.md #5)"

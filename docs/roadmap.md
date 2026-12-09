@@ -21,6 +21,10 @@ Legend: ✅ done · 🚧 in progress · 📋 planned
 | M5 | 0.5.0 | Hardening: accuracy suite, benchmarks and the bench gate, semver | 📋 |
 | M6 | 1.0.0 | API review, publication | 📋 |
 
+**Editor first.** The ecosystem's first goal is a minimal working editor (pragma.engine `docs/roadmap.md`).
+It needs M1 and M2 in full, early (renderer and UI slices), and a small part of M3 for picking
+and gizmos: see the [editor slice](#editor-slice).
+
 ---
 
 ## M0 — Foundation ✅
@@ -142,6 +146,17 @@ Legend: ✅ done · 🚧 in progress · 📋 planned
 - [ ] Rustdoc example on every public type; "Semver guarantees" and "Conventions" sections in the
       crate docs
 - [ ] The crate's own README and LICENSE, `publish = false` removed; the owner tags and publishes
+
+## Editor slice
+
+Stages E0–E3 of pragma.engine `docs/roadmap.md`.
+
+- [ ] E0: M1 complete (the UI's slice U1 and the runtime's M1 build on it)
+- [ ] E0–E1: M2 complete (cameras, projections, the renderer's slice R1)
+- [ ] E1: from M3, `Affine3` / `Transform` (the runtime's transforms) — or the runtime keeps its
+      private `math` module until M3 (runtime DECISIONS #22) and switches mechanically
+- [ ] E3: from M3, `Aabb`, `Sphere`, `Plane`, `Ray` and ray vs AABB / sphere / plane / triangle
+      (picking fallback and gizmo hit tests in the editor), with their oracles
 
 ## Out of scope
 

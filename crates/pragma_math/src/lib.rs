@@ -6,7 +6,8 @@
 //! - **The scalar layer** ([`scalar`]): deterministic elementary, rounding and interpolation
 //!   functions for `f32` and `f64` — the same bits on every supported platform (DECISIONS #9,
 //!   #22).
-//! - **Value types**: vectors in one coordinate convention (right-handed, +Y up, −Z forward;
+//! - **Value types**: vectors ([`Vec3`], [`DVec3`], [`IVec2`], …) and rectangles ([`Rect`],
+//!   [`DRect`]) in one coordinate convention (right-handed, +Y up, −Z forward;
 //!   DECISIONS #8, #25).
 //!
 //! No panics, no `unsafe`, no allocation, no global state. `#![no_std]`; the default `std`
@@ -24,7 +25,11 @@
 extern crate std;
 
 pub mod scalar;
+#[macro_use]
 mod vec;
+mod rect;
+
+pub use rect::{DRect, Rect};
 
 pub use vec::{
     BVec2, BVec3, BVec4, DVec2, DVec3, DVec4, IVec2, IVec3, IVec4, UVec2, UVec3, UVec4, Vec2, Vec3,

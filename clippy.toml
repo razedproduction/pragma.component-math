@@ -4,6 +4,24 @@ allow-expect-in-tests = true
 allow-panic-in-tests = true
 allow-indexing-slicing-in-tests = true
 
+# The operators of these types cannot panic or overflow: float components follow IEEE 754, and
+# the integer vectors' `+ - *` wrap by definition (DECISIONS #14). The lint stays denied for the
+# integer scalars themselves (DECISIONS #28). Paths are relative to the crate root.
+arithmetic-side-effects-allowed = [
+    "vec::Vec2",
+    "vec::Vec3",
+    "vec::Vec4",
+    "vec::DVec2",
+    "vec::DVec3",
+    "vec::DVec4",
+    "vec::IVec2",
+    "vec::IVec3",
+    "vec::IVec4",
+    "vec::UVec2",
+    "vec::UVec3",
+    "vec::UVec4",
+]
+
 # The guard of DECISIONS #22: with the `std` feature the platform's float methods are callable
 # from this `no_std` crate. Every one whose result is not exactly specified by IEEE 754 (it comes
 # from the C runtime or the compiler's runtime library, and differs between platforms), and the

@@ -24,3 +24,9 @@
 extern crate std;
 
 pub mod scalar;
+mod vec;
+
+pub use vec::{
+    BVec2, BVec3, BVec4, DVec2, DVec3, DVec4, IVec2, IVec3, IVec4, UVec2, UVec3, UVec4, Vec2, Vec3,
+    Vec4,
+};

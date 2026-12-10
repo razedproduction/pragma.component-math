@@ -31,14 +31,18 @@ pub mod scalar;
 #[macro_use]
 mod vec;
 mod affine2;
+mod affine3;
 mod mat;
 mod quat;
 mod rect;
+mod transform;
 
 pub use affine2::{Affine2, DAffine2};
+pub use affine3::{Affine3, DAffine3};
 pub use mat::{DMat2, DMat3, DMat4, Mat2, Mat3, Mat4};
 pub use quat::{DQuat, Quat};
 pub use rect::{DRect, Rect};
+pub use transform::{DIsometry3, DTransform, Isometry3, LargeTransform, Transform};
 
 pub use vec::{
     BVec2, BVec3, BVec4, DVec2, DVec3, DVec4, IVec2, IVec3, IVec4, UVec2, UVec3, UVec4, Vec2, Vec3,

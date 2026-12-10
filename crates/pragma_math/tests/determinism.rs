@@ -27,8 +27,9 @@
 
 use pragma_math::scalar::{self, Real};
 use pragma_math::{
-    Affine2, BVec2, BVec3, BVec4, DAffine2, DMat2, DMat3, DMat4, DQuat, DRect, DVec2, DVec3, DVec4,
-    IVec2, IVec3, IVec4, Mat2, Mat3, Mat4, Quat, Rect, UVec2, UVec3, UVec4, Vec2, Vec3, Vec4,
+    Affine2, Affine3, BVec2, BVec3, BVec4, DAffine2, DAffine3, DIsometry3, DMat2, DMat3, DMat4,
+    DQuat, DRect, DTransform, DVec2, DVec3, DVec4, IVec2, IVec3, IVec4, Isometry3, LargeTransform,
+    Mat2, Mat3, Mat4, Quat, Rect, Transform, UVec2, UVec3, UVec4, Vec2, Vec3, Vec4,
 };
 use std::fmt::Write as _;
 
@@ -157,6 +158,14 @@ macro_rules! feed_via_cols {
     };
 }
 feed_via_cols!(Mat2, Mat3, Mat4, DMat2, DMat3, DMat4, Affine2, DAffine2);
+feed_via_cols!(Affine3, DAffine3);
+feed_via_array!(Transform, DTransform, Isometry3, DIsometry3);
+
+impl Feed for LargeTransform {
+    fn feed(&self, h: &mut Fnv) {
+        (self.translation, self.rotation, self.scale).feed(h);
+    }
+}
 
 macro_rules! feed_tuple {
     ($($name:ident . $i:tt),+) => {
@@ -1572,6 +1581,419 @@ fn rotation_suite(g: &mut Golden) {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Transforms: `Affine3`, `Transform`, `Isometry3`, `LargeTransform` (M3).
+// ---------------------------------------------------------------------------------------------
+
+/// The 3D transforms of one precision. Raw corpus values (subnormals, infinities, NaN) mixed with
+/// structured inputs: unit rotations from Euler angles, TRS with positive, negative and zero
+/// scales, singular linear parts.
+/// Byte buffers of `len` to `len + 2` random bytes: every one decodes.
+fn full_bytes(len: usize, seed: u64) -> Vec<Vec<u8>> {
+    let mut rng = Rng(seed);
+    (0..64)
+        .map(|i| (0..len + i % 3).map(|_| rng.next() as u8).collect())
+        .collect()
+}
+
+macro_rules! transform_suite {
+    ($g:ident, $T:ident, $Q:ident, $V3:ident, $M3:ident, $M4:ident, $A:ident, $Tr:ident,
+     $I:ident, $seed:expr, prec: $as_a:ident $as_tr:ident $as_i:ident) => {{
+        let s: Vec<$T> = corpus($seed);
+        let ordinary: Vec<$T> = s.iter().copied().filter(|x| x.abs() <= 10.0).collect();
+        let pick = |i: usize, k: usize| ordinary[(i * 7 + k * 13 + 1) % ordinary.len()];
+        let raw = |i: usize, k: usize| s[(i * 5 + k * 11 + 3) % s.len()];
+        let sc: Vec<$T> = s.clone();
+        let v3: Vec<$V3> = vectors::<$T, $V3, 3>(
+            &[$V3::ZERO, $V3::X, $V3::NEG_Y, $V3::NAN, $V3::INFINITY],
+            &s,
+            $V3::from_array,
+        );
+        let units: Vec<$V3> = v3.iter().filter_map(|v| v.try_normalize()).collect();
+        let mut q: Vec<$Q> = vec![$Q::IDENTITY, $Q::NAN, $Q::FACING_FLIP];
+        for i in 0..s.len() / 2 {
+            q.push($Q::from_array(core::array::from_fn(|k| raw(i, k))));
+            q.push($Q::from_euler(pick(i, 0), pick(i, 1), pick(i, 2)));
+        }
+        let qv: Vec<($Q, $V3)> = (0..q.len())
+            .map(|i| (q[i], v3[(i * 5 + 2) % v3.len()]))
+            .collect();
+        let srt: Vec<($V3, $Q, $V3)> = (0..q.len())
+            .map(|i| (v3[(i * 3 + 1) % v3.len()], q[i], v3[(i * 7 + 2) % v3.len()]))
+            .collect();
+        let angles: Vec<($V3, $T)> = (0..units.len())
+            .map(|i| (units[i], sc[(i * 11 + 5) % sc.len()]))
+            .collect();
+        let bytes = byte_corpus($seed ^ 0xc);
+
+        // Affine3.
+        let mut af: Vec<$A> = vec![
+            $A::IDENTITY,
+            $A::ZERO,
+            $A::NAN,
+            $A::from_scale($V3::new(1.0, 0.0, 1.0)),
+            $A::from_translation($V3::splat(1e7)),
+        ];
+        for i in 0..s.len() / 2 {
+            af.push($A::from_cols_array(core::array::from_fn(|k| raw(i, k))));
+            af.push($A::from_cols_array(core::array::from_fn(|k| pick(i, k))));
+            af.push($A::from_scale_rotation_translation(
+                $V3::new(pick(i, 3), pick(i, 4), pick(i, 5)),
+                $Q::from_euler(pick(i, 0), pick(i, 1), pick(i, 2)),
+                $V3::new(pick(i, 6), pick(i, 7), pick(i, 8)) * 100.0,
+            ));
+        }
+        let ap: Vec<($A, $A)> = pairs(&af);
+        let av: Vec<($A, $V3)> = (0..af.len())
+            .map(|i| (af[i], v3[(i * 3 + 2) % v3.len()]))
+            .collect();
+        let at: Vec<($A, $A, $T)> = (0..af.len())
+            .map(|i| {
+                (
+                    af[i],
+                    af[(i * 7 + 3) % af.len()],
+                    sc[(i * 5 + 1) % sc.len()],
+                )
+            })
+            .collect();
+        let m4: Vec<$M4> = af
+            .iter()
+            .enumerate()
+            .map(|(i, a)| {
+                let m = a.to_mat4();
+                if i % 4 == 3 {
+                    $M4::from_cols_array(core::array::from_fn(|k| raw(i, k)))
+                } else {
+                    m
+                }
+            })
+            .collect();
+
+        let n = |f: &str| format!("{}::{f}", stringify!($A));
+        $g.map(&n("consts"), &[()], |_| {
+            ($A::IDENTITY, $A::ZERO, $A::NAN, $A::BYTE_LEN, $A::default())
+        });
+        $g.map(&n("from_mat3_translation"), &av, |&(a, v)| {
+            (
+                $A::from_mat3_translation(a.matrix3, v),
+                $A::from_mat3(a.matrix3),
+                $A::from_translation(v),
+            )
+        });
+        $g.map(&n("from_scale"), &v3, |&v| $A::from_scale(v));
+        $g.map(&n("from_quat"), &q, |&r| $A::from_quat(r));
+        $g.map(&n("from_axis_angle"), &angles, |&(a, t)| {
+            $A::from_axis_angle(a, t)
+        });
+        $g.map(&n("from_rotation_xyz"), &sc, |&t| {
+            (
+                $A::from_rotation_x(t),
+                $A::from_rotation_y(t),
+                $A::from_rotation_z(t),
+            )
+        });
+        $g.map(&n("from_rotation_translation"), &qv, |&(r, v)| {
+            $A::from_rotation_translation(r, v)
+        });
+        $g.map(&n("from_scale_rotation_translation"), &srt, |&(a, r, t)| {
+            $A::from_scale_rotation_translation(a, r, t)
+        });
+        $g.map(&n("from_mat4"), &m4, |&m| $A::from_mat4(m));
+        $g.map(&n("to_mat4"), &af, |a| (a.to_mat4(), $M4::from(*a)));
+        $g.map(&n("to_scale_rotation_translation"), &af, |a| {
+            a.to_scale_rotation_translation()
+        });
+        $g.map(&n("transform"), &av, |&(a, p)| {
+            (a.transform_point3(p), a.transform_vector3(p))
+        });
+        $g.map(&n("mul_affine"), &ap, |&(a, b)| {
+            let mut c = a;
+            c *= b;
+            (a.mul_affine(b), a * b, c)
+        });
+        $g.map(&n("try_inverse"), &af, |a| a.try_inverse());
+        $g.map(&n("is_finite_nan"), &af, |a| (a.is_finite(), a.is_nan()));
+        $g.map(&n("abs_diff_eq"), &at, |&(a, b, t)| a.abs_diff_eq(b, t));
+        $g.map(&n("to_from_cols_array"), &af, |a| {
+            (a.to_cols_array(), $A::from_cols_array(a.to_cols_array()))
+        });
+        $g.map(&n("write_le_bytes"), &af, |a| {
+            let mut buf = [0u8; 100];
+            (
+                a.write_le_bytes(&mut buf),
+                buf,
+                a.write_le_bytes(&mut buf[..$A::BYTE_LEN - 1]),
+            )
+        });
+        $g.map(
+            &n("from_le_bytes"),
+            &[bytes.clone(), full_bytes($A::BYTE_LEN, $seed)].concat(),
+            |b| $A::from_le_bytes(b),
+        );
+        $g.map(&n(stringify!($as_a)), &af, |a| a.$as_a());
+
+        // Transform.
+        let mut tr: Vec<$Tr> = vec![
+            $Tr::IDENTITY,
+            $Tr::NAN,
+            $Tr::from_scale($V3::new(1.0, 0.0, 1.0)),
+            $Tr::from_scale($V3::new(-1.0, 2.0, 0.5)),
+        ];
+        for i in 0..s.len() / 2 {
+            tr.push($Tr::from_array(core::array::from_fn(|k| raw(i, k))));
+            let r = $Q::from_euler(pick(i, 0), pick(i, 1), pick(i, 2));
+            let t = $V3::new(pick(i, 3), pick(i, 4), pick(i, 5)) * 10.0;
+            let u = pick(i, 6);
+            let sc = if i % 3 == 0 {
+                $V3::splat(u)
+            } else {
+                $V3::new(u, pick(i, 7), pick(i, 8))
+            };
+            tr.push($Tr::from_scale_rotation_translation(sc, r, t));
+        }
+        let tp: Vec<($Tr, $Tr)> = pairs(&tr);
+        let tv: Vec<($Tr, $V3)> = (0..tr.len())
+            .map(|i| (tr[i], v3[(i * 3 + 2) % v3.len()]))
+            .collect();
+        let tt: Vec<($Tr, $Tr, $T)> = (0..tr.len())
+            .map(|i| {
+                (
+                    tr[i],
+                    tr[(i * 7 + 3) % tr.len()],
+                    sc[(i * 5 + 1) % sc.len()],
+                )
+            })
+            .collect();
+        let n = |f: &str| format!("{}::{f}", stringify!($Tr));
+        $g.map(&n("consts"), &[()], |_| {
+            ($Tr::IDENTITY, $Tr::NAN, $Tr::BYTE_LEN, $Tr::default())
+        });
+        $g.map(&n("from_parts"), &srt, |&(a, r, t)| {
+            (
+                $Tr::from_translation(t),
+                $Tr::from_rotation(r),
+                $Tr::from_scale(a),
+                $Tr::from_rotation_translation(r, t),
+                $Tr::from_scale_rotation_translation(a, r, t),
+            )
+        });
+        $g.map(&n("try_from_affine"), &af, |&a| $Tr::try_from_affine(a));
+        $g.map(&n("try_from_mat4"), &m4, |&m| $Tr::try_from_mat4(m));
+        $g.map(&n("to_affine"), &tr, |t| (t.to_affine(), $A::from(*t)));
+        $g.map(&n("to_mat4"), &tr, |t| t.to_mat4());
+        $g.map(&n("rigid_part"), &tr, |t| t.rigid_part());
+        $g.map(&n("transform"), &tv, |&(t, p)| {
+            (t.transform_point3(p), t.transform_vector3(p))
+        });
+        $g.map(&n("mul_transform"), &tp, |&(a, b)| {
+            let mut c = a;
+            c *= b;
+            (a.mul_transform(b), a * b, c)
+        });
+        $g.map(&n("try_inverse"), &tr, |t| t.try_inverse());
+        $g.map(&n("is_finite_nan"), &tr, |t| (t.is_finite(), t.is_nan()));
+        $g.map(&n("abs_diff_eq"), &tt, |&(a, b, t)| a.abs_diff_eq(b, t));
+        $g.map(&n("to_from_array"), &tr, |t| {
+            (t.to_array(), $Tr::from_array(t.to_array()))
+        });
+        $g.map(&n("write_le_bytes"), &tr, |t| {
+            let mut buf = [0u8; 90];
+            (
+                t.write_le_bytes(&mut buf),
+                buf,
+                t.write_le_bytes(&mut buf[..$Tr::BYTE_LEN - 1]),
+            )
+        });
+        $g.map(
+            &n("from_le_bytes"),
+            &[bytes.clone(), full_bytes($Tr::BYTE_LEN, $seed)].concat(),
+            |b| $Tr::from_le_bytes(b),
+        );
+        $g.map(&n(stringify!($as_tr)), &tr, |t| t.$as_tr());
+
+        // Isometry3.
+        let iso: Vec<$I> = tr.iter().map(|t| t.rigid_part()).collect();
+        let ip: Vec<($I, $I)> = pairs(&iso);
+        let iv: Vec<($I, $V3)> = (0..iso.len())
+            .map(|i| (iso[i], v3[(i * 3 + 2) % v3.len()]))
+            .collect();
+        let it: Vec<($I, $I, $T)> = (0..iso.len())
+            .map(|i| {
+                (
+                    iso[i],
+                    iso[(i * 7 + 3) % iso.len()],
+                    sc[(i * 5 + 1) % sc.len()],
+                )
+            })
+            .collect();
+        let n = |f: &str| format!("{}::{f}", stringify!($I));
+        $g.map(&n("consts"), &[()], |_| {
+            ($I::IDENTITY, $I::NAN, $I::BYTE_LEN, $I::default())
+        });
+        $g.map(&n("from_parts"), &qv, |&(r, t)| {
+            (
+                $I::from_translation(t),
+                $I::from_rotation(r),
+                $I::from_rotation_translation(r, t),
+            )
+        });
+        $g.map(&n("transform"), &iv, |&(a, p)| {
+            (a.transform_point3(p), a.transform_vector3(p))
+        });
+        $g.map(&n("mul_isometry"), &ip, |&(a, b)| {
+            let mut c = a;
+            c *= b;
+            (a.mul_isometry(b), a * b, c)
+        });
+        $g.map(&n("inverse"), &iso, |a| a.inverse());
+        $g.map(&n("renormalize"), &iso, |a| a.renormalize());
+        $g.map(&n("interpolate"), &it, |&(a, b, t)| {
+            (
+                a.interpolate(b, t),
+                a.interpolate(b, 0.0),
+                a.interpolate(b, 1.0),
+            )
+        });
+        $g.map(&n("conversions"), &iso, |a| {
+            (
+                a.to_transform(),
+                a.to_affine(),
+                a.to_mat4(),
+                $Tr::from(*a),
+                $A::from(*a),
+            )
+        });
+        $g.map(&n("is_finite_nan"), &iso, |a| (a.is_finite(), a.is_nan()));
+        $g.map(&n("abs_diff_eq"), &it, |&(a, b, t)| a.abs_diff_eq(b, t));
+        $g.map(&n("to_from_array"), &iso, |a| {
+            (a.to_array(), $I::from_array(a.to_array()))
+        });
+        $g.map(&n("write_le_bytes"), &iso, |a| {
+            let mut buf = [0u8; 60];
+            (
+                a.write_le_bytes(&mut buf),
+                buf,
+                a.write_le_bytes(&mut buf[..$I::BYTE_LEN - 1]),
+            )
+        });
+        $g.map(
+            &n("from_le_bytes"),
+            &[bytes.clone(), full_bytes($I::BYTE_LEN, $seed)].concat(),
+            |b| $I::from_le_bytes(b),
+        );
+        $g.map(&n(stringify!($as_i)), &iso, |a| a.$as_i());
+        (tr, iv.iter().map(|&(_, v)| v).collect::<Vec<$V3>>())
+    }};
+}
+
+fn transform_suite(g: &mut Golden) {
+    let (tr, v3) = transform_suite!(g, f32, Quat, Vec3, Mat3, Mat4, Affine3, Transform, Isometry3,
+        0x6_0033, prec: as_daffine3 as_dtransform as_disometry3);
+    let (dtr, dv3) = transform_suite!(g, f64, DQuat, DVec3, DMat3, DMat4, DAffine3, DTransform,
+        DIsometry3, 0x6_0065, prec: as_affine3 as_transform as_isometry3);
+    g.map("From::<f32>::for_f64_transforms", &[()], |_| {
+        let t = Transform::from_rotation_translation(Quat::from_rotation_y(0.1), Vec3::X);
+        (
+            DAffine3::from(t.to_affine()),
+            DTransform::from(t),
+            DIsometry3::from(t.rigid_part()),
+        )
+    });
+    let diso: Vec<(DIsometry3, DVec3)> = (0..dtr.len())
+        .map(|i| (dtr[i].rigid_part(), dv3[(i * 5 + 1) % dv3.len()]))
+        .collect();
+    g.map("DIsometry3::relative_to", &diso, |&(a, o)| {
+        (
+            a.relative_to(o),
+            a.relative_to(a.translation + DVec3::new(0.5, -0.25, 1e-3)),
+        )
+    });
+
+    // LargeTransform: f32 rotation and scale with an f64 translation, far from the origin.
+    let mut lt: Vec<LargeTransform> = vec![LargeTransform::IDENTITY, LargeTransform::NAN];
+    for i in 0..tr.len() {
+        let t = tr[i];
+        let far = dv3[(i * 3 + 1) % dv3.len()] * if i % 2 == 0 { 1.0 } else { 1e6 };
+        lt.push(LargeTransform::new(far, t.rotation, t.scale));
+    }
+    let lp: Vec<(LargeTransform, Transform)> = (0..lt.len())
+        .map(|i| (lt[i], tr[(i * 7 + 3) % tr.len()]))
+        .collect();
+    let lv: Vec<(LargeTransform, DVec3)> = (0..lt.len())
+        .map(|i| (lt[i], dv3[(i * 5 + 2) % dv3.len()]))
+        .collect();
+    let ld: Vec<(LargeTransform, f64)> = (0..lt.len())
+        .map(|i| (lt[i], [0.0, 1e-9, 1e-3, 1.0, f64::NAN][i % 5]))
+        .collect();
+    g.map("LargeTransform::consts", &[()], |_| {
+        (
+            LargeTransform::IDENTITY,
+            LargeTransform::NAN,
+            LargeTransform::BYTE_LEN,
+            LargeTransform::default(),
+        )
+    });
+    g.map("LargeTransform::from_parts", &lv, |&(a, v)| {
+        (
+            LargeTransform::new(v, a.rotation, a.scale),
+            LargeTransform::from_translation(v),
+        )
+    });
+    g.map("LargeTransform::from_transform", &tr, |&t| {
+        (LargeTransform::from_transform(t), LargeTransform::from(t))
+    });
+    g.map("LargeTransform::from_dtransform", &dtr, |&t| {
+        LargeTransform::from_dtransform(t)
+    });
+    g.map("LargeTransform::to_dtransform", &lt, |a| a.to_dtransform());
+    g.map("LargeTransform::to_daffine3", &lt, |a| a.to_daffine3());
+    g.map("LargeTransform::relative_to", &lv, |&(a, o)| {
+        (
+            a.relative_to(o),
+            a.relative_to(a.translation + DVec3::new(0.5, -0.25, 1e-3)),
+        )
+    });
+    g.map("LargeTransform::transform", &lv, |&(a, p)| {
+        (a.transform_point3(p), a.transform_vector3(p))
+    });
+    g.map("LargeTransform::mul_transform", &lp, |&(a, b)| {
+        let mut c = a;
+        c *= b;
+        (a.mul_transform(b), a * b, c)
+    });
+    g.map("LargeTransform::is_finite_nan", &lt, |a| {
+        (a.is_finite(), a.is_nan())
+    });
+    g.map("LargeTransform::abs_diff_eq", &ld, |&(a, t)| {
+        (
+            a.abs_diff_eq(a, t),
+            a.abs_diff_eq(LargeTransform::IDENTITY, t),
+            a.abs_diff_eq(
+                LargeTransform::from_translation(a.translation + DVec3::X * 1e-6),
+                t,
+            ),
+        )
+    });
+    g.map("LargeTransform::write_le_bytes", &lt, |a| {
+        let mut buf = [0u8; 60];
+        (
+            a.write_le_bytes(&mut buf),
+            buf,
+            a.write_le_bytes(&mut buf[..LargeTransform::BYTE_LEN - 1]),
+        )
+    });
+    g.map(
+        "LargeTransform::from_le_bytes",
+        &[
+            byte_corpus(0x6_0099),
+            full_bytes(LargeTransform::BYTE_LEN, 0x6_0099),
+        ]
+        .concat(),
+        |b| LargeTransform::from_le_bytes(b),
+    );
+    let _ = v3;
+}
+
+// ---------------------------------------------------------------------------------------------
 // The suite.
 // ---------------------------------------------------------------------------------------------
 
@@ -1583,5 +2005,6 @@ fn golden() {
     vector_suite(&mut g);
     rect_suite(&mut g);
     rotation_suite(&mut g);
+    transform_suite(&mut g);
     g.check();
 }

@@ -4,10 +4,40 @@ The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versioni
 
 ## [Unreleased]
 
+Roadmap M1: the deterministic scalar layer, vectors and `Rect`.
+
 ### Added
 
+- `pragma_math::scalar`: the sealed `Real` trait (`f32`, `f64`) and the functions of
+  architecture §4 and DECISIONS #26 — elementary functions on the pinned `libm`; `sqrt` through
+  `llvm.sqrt` under the new default `std` feature; an own branch-free `f32` `sin`/`cos`/`sin_cos`
+  kernel and the vectorizing `sin_cos_slice`; magic-number `floor`/`ceil`/`round`/`trunc`, bit
+  `abs`/`copysign`, `rem_euclid` on the exact `fmod`, `powi` in a fixed order; `min`/`max`,
+  the two-select `clamp`, `saturate`, `lerp`, `inverse_lerp`/`remap` → `Option`, `smoothstep`,
+  `wrap_angle`, `to_radians`/`to_degrees`; `abs_diff_eq`, `ulp_distance`, `canonical_bits` on
+  integer bits (DECISIONS #9, #22, #24).
+- Vectors `Vec2/3/4`, `DVec2/3/4`, `IVec2/3/4`, `UVec2/3/4`, `BVec2/3/4` from one macro family:
+  natural alignment, operators in every form, wrapping integer operators with `checked_*` /
+  `saturating_*` / `wrapping_*` / Euclidean forms, the vector functions of the roadmap, the
+  convention constants (`FORWARD` = −Z), explicit conversions with saturating and `try_` forms,
+  the little-endian byte encoding and `write_wgsl_bytes` for 3D vectors (DECISIONS #10, #11,
+  #14, #18, #23, #25).
+- `Rect`/`DRect`: half-open axis-aligned rectangles for UI layout, clipping and scissors
+  (DECISIONS #19, #29).
+- The guard of DECISIONS #22: clippy `disallowed-methods` for the platform's float methods, and
+  a CI test run without default features.
+- Tests: the determinism golden suite (`tests/determinism.rs`, one file of 887 hashes for every
+  platform), exhaustive comparisons with `libm` over all 2^32 `f32` inputs
+  (`tests/exhaustive.rs`, `#[ignore]`, run in the release CI job), property tests of accuracy,
+  edge cases and identities, and a doctest on every public item.
 - DECISIONS #27: `Isometry3`/`DIsometry3`, the rigid pose (rotation and translation, no scale)
   for physics bodies, audio's physics contract and snapshots; planned for M3.
+- DECISIONS #28: the implementation details #1–#27 left open; #29: `Rect` semantics.
+
+### Fixed
+
+- Found by the new tests before release: the `f32` kernel returned `+0` for `sin(−0)`;
+  `Rect::intersect` let an operand with a NaN corner through.
 
 ## [0.0.1] - 2026-12-08
 

@@ -4,8 +4,8 @@ The principle, as in pragma.core and the other components: **a vertical slice be
 The order of M1–M3 follows the consumers found in [adoption.md](adoption.md) (DECISIONS #20):
 ui's M1 needs M1 here, the renderer's M2–M3 needs M2–M3, audio's public API (`Vec3`, `Quat`,
 `Transform`) needs M1–M3 before audio's own M1 exposes its forked types.
-M0 is **design only**: no code, only the decisions, the docs and the infrastructure that will
-check the code. The central promise — the same bits on every platform — is built first, on the
+M0 was **design only**: no code, only the decisions, the docs and the infrastructure that checks
+the code. The central promise — the same bits on every platform — is built first, on the
 scalar layer (M1), and every later milestone extends the same golden suite instead of adding a
 new kind of check.
 
@@ -14,7 +14,7 @@ Legend: ✅ done · 🚧 in progress · 📋 planned
 | Milestone | Version | Essence | Status |
 |---|---|---|---|
 | M0 | 0.0.1 | Design and infrastructure, no code | ✅ |
-| M1 | 0.1.0 | The deterministic scalar layer, vectors, `Rect` — what the UI's M1 needs | 📋 |
+| M1 | 0.1.0 | The deterministic scalar layer, vectors, `Rect` — what the UI's M1 needs | ✅ |
 | M2 | 0.2.0 | Quaternions, matrices, projections, `Affine2` | 📋 |
 | M3 | 0.3.0 | Transforms (incl. `LargeTransform`, `Isometry3`), bounds, intersection and culling, batch functions | 📋 |
 | M4 | 0.4.0 | Interop and an integration example with the siblings | 📋 |
@@ -45,39 +45,46 @@ and gizmos: see the [editor slice](#editor-slice).
       and #23
 - [x] The crate is an empty `#![no_std]` skeleton so that CI, `cargo deny` and the audit run
 
-## M1 — Scalar layer and vectors (0.1.0) 📋
+## M1 — Scalar layer and vectors (0.1.0) ✅
 
-- [ ] `scalar` (DECISIONS #9, #22, #26): the sealed `Real` trait, the functions of
+- [x] `scalar` (DECISIONS #9, #22, #26): the sealed `Real` trait, the functions of
       architecture §4 on the pinned `libm`; `sqrt` via `llvm.sqrt` under the `std` feature, magic
       roundings, bit `abs`/`copysign`, two-select `clamp`; the own f32 `sin`/`cos`/`sin_cos`
       kernel and `sin_cos_slice`; `powi` by square-and-multiply; `canonical_bits` on integer bits
       (#24)
-- [ ] Every exact operation that differs from `libm` verified bit-for-bit against it,
+- [x] Every exact operation that differs from `libm` verified bit-for-bit against it,
       exhaustively over all 2^32 `f32` inputs (an `#[ignore]` test run in the release CI job)
-- [ ] The guard (#22): clippy `disallowed-methods` for the inherent float transcendentals and the
+- [x] The guard (#22): clippy `disallowed-methods` for the inherent float transcendentals and the
       `--no-default-features` CI build
-- [ ] The determinism golden suite (`tests/determinism.rs`, one hash file for every platform):
+- [x] The determinism golden suite (`tests/determinism.rs`, one hash file for every platform):
       every public function, integer results hashed as integers (#26); accuracy and edge-case
       property tests
 
-- [ ] A macro family generating `Vec2/3/4`, `DVec2/3/4`, `IVec2/3/4`, `UVec2/3/4`, `BVec2/3/4`
+- [x] A macro family generating `Vec2/3/4`, `DVec2/3/4`, `IVec2/3/4`, `UVec2/3/4`, `BVec2/3/4`
       with natural alignment (DECISIONS #11, #23; compile-time `size_of`/`align_of` assertions)
-- [ ] Operators (vector ∘ vector, vector ∘ scalar, scalar ∘ vector, assign forms, `Neg`);
+- [x] Operators (vector ∘ vector, vector ∘ scalar, scalar ∘ vector, assign forms, `Neg`);
       wrapping integer operators, `checked_*` / `saturating_*` / `wrapping_*`, `checked_div`
-- [ ] `dot`, `cross`, `length`, `length_squared`, `distance`, `try_normalize`, `normalize_or`,
+- [x] `dot`, `cross`, `length`, `length_squared`, `distance`, `try_normalize`, `normalize_or`,
       `normalize_or_zero`, `is_normalized`, `lerp`, `project_onto`, `reject_from`, `reflect`,
       `min`/`max`/`clamp`/`abs`/`floor`/… component-wise, `min_element`, `max_element`,
       `cmplt`… → `BVec`, `select`, `any`/`all`, `is_finite`, `is_nan`
-- [ ] Constants: `ZERO`, `ONE`, `X`, `Y`, `Z`, `NEG_*`, and the convention names `RIGHT`, `UP`,
+- [x] Constants: `ZERO`, `ONE`, `X`, `Y`, `Z`, `NEG_*`, and the convention names `RIGHT`, `UP`,
       `FORWARD` (= −Z), `BACK`
-- [ ] Conversions: arrays, tuples, `as_dvec*` / `as_vec*` (explicit narrowing),
+- [x] Conversions: arrays, tuples, `as_dvec*` / `as_vec*` (explicit narrowing),
       `as_ivec*` (saturating, `None`-returning `try_` variants), `extend` / `truncate`, swizzles for
       the common cases (`xy`, `xz`, `xyz`) — not the full combinatorial set
-- [ ] Byte encoding: `to_array`, `write_le_bytes`, `from_le_bytes` (DECISIONS #18);
+- [x] Byte encoding: `to_array`, `write_le_bytes`, `from_le_bytes` (DECISIONS #18);
       `write_wgsl_bytes` (`Vec3` padded to 16 bytes; DECISIONS #25)
-- [ ] `Rect`/`DRect` (DECISIONS #19): `from_min_size`, `size`, `center`, `contains`,
+- [x] `Rect`/`DRect` (DECISIONS #19): `from_min_size`, `size`, `center`, `contains`,
       `intersect` → `Option`, `union`, `inflate`, `round_out` / `round_in` to pixels
-- [ ] Golden suite and proptests extended to every vector function
+- [x] Golden suite and proptests extended to every vector function
+- [x] **Decisions:** the details #1–#27 left open — scalar `min`/`max`, `lerp`, `fract`, the
+      kernel's signed zero, total `project_onto`, conversions, the prefix byte API, the clippy
+      setting (DECISIONS #28); `Rect` semantics: half-open, touching is not intersecting (#29)
+- [x] Measured on the implementation: the exhaustive run reproduces #22 — every exact operation
+      equals `libm` on all 2^32 `f32` inputs, the kernel differs from `libm::sinf` only at
+      ±3.006105 and never from `cosf`; 887 golden hashes identical in debug, release,
+      `target-cpu=native`, `opt-level=1`, without `std`, and on Rust 1.88 and 1.99
 
 ## M2 — Quaternions, matrices, projections (0.2.0) 📋
 
@@ -151,7 +158,7 @@ and gizmos: see the [editor slice](#editor-slice).
 
 Stages E0–E3 of pragma.engine `docs/roadmap.md`.
 
-- [ ] E0: M1 complete (the UI's slice U1 and the runtime's M1 build on it)
+- [x] E0: M1 complete (the UI's slice U1 and the runtime's M1 build on it)
 - [ ] E0–E1: M2 complete (cameras, projections, the renderer's slice R1)
 - [ ] E1: from M3, `Affine3` / `Transform` (the runtime's transforms) — or the runtime keeps its
       private `math` module until M3 (runtime DECISIONS #22) and switches mechanically

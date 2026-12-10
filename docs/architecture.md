@@ -1,7 +1,8 @@
 # Architecture
 
-Status: **design only (M0)**. Nothing here is implemented yet; it is built in M1–M6 (see the
-[roadmap](roadmap.md)). Every rule here has a row in
+Status: **M1 implemented** — the scalar layer (§4), the vectors and `Rect`/`DRect` (§5). The
+rest of §5 (quaternions, matrices, transforms, bounds) and the batch functions follow in M2–M3
+(see the [roadmap](roadmap.md)). Every rule here has a row in
 [`DECISIONS.md`](../DECISIONS.md).
 
 ## 1. Place in the stack

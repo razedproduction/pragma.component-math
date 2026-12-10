@@ -1,14 +1,17 @@
 //! Deterministic math for the pragma ecosystem.
 //!
-//! **Status: M1** — the deterministic scalar layer, vectors and `Rect`. Quaternions, matrices,
-//! transforms and bounds follow in M2–M3 (`docs/roadmap.md`).
+//! **Status: M2** — the deterministic scalar layer, vectors, `Rect`, quaternions, matrices with
+//! projections and views, and `Affine2`. Transforms and bounds follow in M3
+//! (`docs/roadmap.md`).
 //!
 //! - **The scalar layer** ([`scalar`]): deterministic elementary, rounding and interpolation
 //!   functions for `f32` and `f64` — the same bits on every supported platform (DECISIONS #9,
 //!   #22).
-//! - **Value types**: vectors ([`Vec3`], [`DVec3`], [`IVec2`], …) and rectangles ([`Rect`],
-//!   [`DRect`]) in one coordinate convention (right-handed, +Y up, −Z forward;
-//!   DECISIONS #8, #25).
+//! - **Value types**: vectors ([`Vec3`], [`DVec3`], [`IVec2`], …), rectangles ([`Rect`],
+//!   [`DRect`]), quaternions ([`Quat`], [`DQuat`]), column-major matrices ([`Mat2`], [`Mat3`],
+//!   [`Mat4`], `DMat*`) and 2D affine transforms ([`Affine2`], [`DAffine2`]) in one coordinate
+//!   convention: right-handed, +Y up, −Z forward, `m * v`, `a * b` applies `b` first, Euler
+//!   angles YXZ, clip-space depth 0..1 (DECISIONS #8, #25, #30).
 //!
 //! No panics, no `unsafe`, no allocation, no global state. `#![no_std]`; the default `std`
 //! feature only reaches the correctly rounded, vectorizable `sqrt` instruction (DECISIONS #22).
@@ -27,8 +30,14 @@ extern crate std;
 pub mod scalar;
 #[macro_use]
 mod vec;
+mod affine2;
+mod mat;
+mod quat;
 mod rect;
 
+pub use affine2::{Affine2, DAffine2};
+pub use mat::{DMat2, DMat3, DMat4, Mat2, Mat3, Mat4};
+pub use quat::{DQuat, Quat};
 pub use rect::{DRect, Rect};
 
 pub use vec::{

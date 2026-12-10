@@ -20,6 +20,16 @@ arithmetic-side-effects-allowed = [
     "vec::UVec2",
     "vec::UVec3",
     "vec::UVec4",
+    "quat::Quat",
+    "quat::DQuat",
+    "mat::Mat2",
+    "mat::Mat3",
+    "mat::Mat4",
+    "mat::DMat2",
+    "mat::DMat3",
+    "mat::DMat4",
+    "affine2::Affine2",
+    "affine2::DAffine2",
 ]
 
 # The guard of DECISIONS #22: with the `std` feature the platform's float methods are callable

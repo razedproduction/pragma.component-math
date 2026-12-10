@@ -40,6 +40,8 @@ jobs:
       # platform's float methods do not exist there: one half of the guard of DECISIONS #22
       # (clippy's `disallowed-methods` is the other, for builds where `std` is linked).
       - run: cargo clippy --workspace --all-targets --no-default-features -- -D warnings
+      # The same library without `std` takes `sqrt` from `libm`: the golden suite must not move.
+      - run: cargo test --workspace --no-default-features
       - run: cargo doc --workspace --no-deps --all-features
 
   msrv:

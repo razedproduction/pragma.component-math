@@ -12,6 +12,14 @@
 //! cargo test -p pragma_math --release --test exhaustive -- --include-ignored
 //! ```
 
+#![allow(
+    clippy::arithmetic_side_effects,
+    clippy::cast_possible_truncation,
+    clippy::unwrap_used,
+    clippy::indexing_slicing,
+    reason = "test code: the library's no-panic lints do not apply to the harness"
+)]
+
 use pragma_math::scalar;
 use std::sync::Mutex;
 use std::thread;

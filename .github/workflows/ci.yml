@@ -18,8 +18,9 @@ jobs:
       matrix:
         os: [windows-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
-    # A hung test must fail fast rather than hang for the default 6 h.
-    timeout-minutes: 30
+    # A hung test must fail fast rather than hang for the default 6 h. The exhaustive f32 checks
+    # of the release step take ~9 min on 4 cores; the rest of the job ~10 min.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - run: rustup show # installs the toolchain pinned in rust-toolchain.toml
@@ -40,6 +41,8 @@ jobs:
       # platform's float methods do not exist there: one half of the guard of DECISIONS #22
       # (clippy's `disallowed-methods` is the other, for builds where `std` is linked).
       - run: cargo clippy --workspace --all-targets --no-default-features -- -D warnings
+      # The same library without `std` takes `sqrt` from `libm`: the golden suite must not move.
+      - run: cargo test --workspace --no-default-features
       - run: cargo doc --workspace --no-deps --all-features
 
   msrv:

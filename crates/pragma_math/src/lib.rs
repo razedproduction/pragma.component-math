@@ -1,21 +1,37 @@
 //! Deterministic math for the pragma ecosystem.
 //!
-//! **Status: M0, design only.** This crate is an empty skeleton that keeps the workspace, CI,
-//! `cargo deny` and the layer audit working. The design is in `docs/architecture.md` and
-//! `DECISIONS.md`; the implementation lands milestone by milestone (`docs/roadmap.md`), starting
-//! with the deterministic scalar layer and the vectors in M1.
+//! **Status: M1** — the deterministic scalar layer, vectors and `Rect`. Quaternions, matrices,
+//! transforms and bounds follow in M2–M3 (`docs/roadmap.md`).
 //!
-//! What this crate will own:
-//!
-//! - **The scalar layer** (`scalar`): deterministic elementary, rounding and interpolation
-//!   functions for `f32` and `f64` — the same bits on every supported platform (DECISIONS.md #9,
+//! - **The scalar layer** ([`scalar`]): deterministic elementary, rounding and interpolation
+//!   functions for `f32` and `f64` — the same bits on every supported platform (DECISIONS #9,
 //!   #22).
-//! - **Value types**: vectors, quaternions, matrices, `Affine2`/`Affine3`, `Transform`,
-//!   `Isometry3`, `LargeTransform`, `Rect`, `Aabb`, `Sphere`, `Plane`, `Ray`, `Frustum`, in one coordinate
-//!   convention (right-handed, +Y up, −Z forward; DECISIONS.md #8, #25).
-//! - **Batch functions** over slices for the engine's hot loops (DECISIONS.md #12, #19).
+//! - **Value types**: vectors ([`Vec3`], [`DVec3`], [`IVec2`], …) and rectangles ([`Rect`],
+//!   [`DRect`]) in one coordinate convention (right-handed, +Y up, −Z forward;
+//!   DECISIONS #8, #25).
 //!
-//! No panics, no `unsafe`, no allocation, no global state.
+//! No panics, no `unsafe`, no allocation, no global state. `#![no_std]`; the default `std`
+//! feature only reaches the correctly rounded, vectorizable `sqrt` instruction (DECISIONS #22).
+//!
+//! ```
+//! use pragma_math::scalar;
+//! assert_eq!(scalar::sqrt(2.0_f64) * scalar::sqrt(2.0_f64), 2.000_000_000_000_000_4);
+//! ```
 
 #![no_std]
 #![forbid(unsafe_code)]
+
+#[cfg(feature = "std")]
+extern crate std;
+
+pub mod scalar;
+#[macro_use]
+mod vec;
+mod rect;
+
+pub use rect::{DRect, Rect};
+
+pub use vec::{
+    BVec2, BVec3, BVec4, DVec2, DVec3, DVec4, IVec2, IVec3, IVec4, UVec2, UVec3, UVec4, Vec2, Vec3,
+    Vec4,
+};

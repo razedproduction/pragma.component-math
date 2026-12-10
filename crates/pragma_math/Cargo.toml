@@ -17,8 +17,19 @@ publish = false
 [lib]
 bench = false
 
-# Dependencies arrive with the code that uses them (M1): `libm` (DECISIONS.md #9), and
-# `proptest` for the tests.
+[features]
+default = ["std"]
+# Links `std` only to reach the correctly rounded, vectorizable `llvm.sqrt` (DECISIONS.md #22).
+# Without it `sqrt` comes from `libm`, with the same bits.
+std = []
+
+[dependencies]
+libm = { workspace = true }
+
+[dev-dependencies]
+# The reference for the exhaustive and property tests (DECISIONS.md #22).
+libm = { workspace = true }
+proptest = { workspace = true }
 
 [lints]
 workspace = true

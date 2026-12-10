@@ -25,11 +25,21 @@ on it.
 
 ## Status
 
-**M0 — design only.** The architecture, DECISIONS #1–#27 and the
-[ecosystem survey](docs/adoption.md), plus the infrastructure (CI, `cargo deny`, the layer audit)
-around an empty crate. There is no code yet: the deterministic scalar layer and vectors (M1),
-quaternions and matrices (M2), transforms and bounds (M3) follow — see the
-[roadmap](docs/roadmap.md).
+**M1 — the deterministic scalar layer, vectors and `Rect` (0.1.0).** `pragma_math::scalar`
+(elementary, rounding and interpolation functions for `f32`/`f64`, the same bits on every
+platform), `Vec2/3/4`, `DVec*`, `IVec*`, `UVec*`, `BVec*`, `Rect`/`DRect`, with a golden hash
+file checked in every build and exhaustive `f32` checks against `libm`. Quaternions and matrices
+(M2), transforms and bounds (M3) follow — see the [roadmap](docs/roadmap.md).
+
+```rust
+use pragma_math::{scalar, Rect, Vec2, Vec3};
+
+assert_eq!(Vec3::FORWARD, -Vec3::Z); // right-handed, +Y up, −Z forward
+let (s, c) = scalar::sin_cos(0.5_f32); // the same bits on Windows and Linux
+assert_eq!((s, c), (scalar::sin(0.5), scalar::cos(0.5)));
+let button = Rect::from_min_size(Vec2::new(10.0, 10.0), Vec2::new(80.0, 24.0));
+assert!(button.contains(Vec2::new(10.0, 33.9)));
+```
 
 ## Conventions
 
@@ -37,7 +47,7 @@ Right-handed, +X right, +Y up, −Z forward; radians; column-major matrices acti
 vectors (`m * v`, `a * b` applies `b` first); quaternions `(x, y, z, w)`; clip space of
 `pragma_rhi` (depth 0..1). The full table is in [architecture §2](docs/architecture.md#2-conventions-decisions-8).
 
-## Reliability (the design)
+## Reliability
 
 - **Deterministic.** Lints and a `no_std` CI build keep the platform's `sin`/`exp`/`pow` out;
   transcendentals come from a pinned pure-Rust `libm` or own kernels verified against it; only exactly-rounded IEEE operations otherwise, in a fixed

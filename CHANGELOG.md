@@ -4,7 +4,9 @@ The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versioni
 
 ## [Unreleased]
 
-Roadmap M1: the deterministic scalar layer, vectors and `Rect`.
+## [0.1.0] - 2026-12-10
+
+Roadmap M1: the deterministic scalar layer, vectors and `Rect`; unpublished (DECISIONS #4).
 
 ### Added
 

@@ -4,6 +4,43 @@ The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versioni
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-10
+
+Roadmap M2: quaternions, matrices, projections and `Affine2` — the cameras of the renderer's
+slice R1 and the editor's stages E0–E1; unpublished (DECISIONS #4).
+
+### Added
+
+- `Quat`/`DQuat`: axis-angle and per-axis constructors, Euler YXZ `from_euler`/`to_euler`
+  (roll = 0 at the poles), `FACING_FLIP`, `from_rotation_arc` (antiparallel handled),
+  `from_mat3`/`from_mat4`, the view rotation `look_to_rh`/`look_at_rh` and their `try_` forms,
+  `conjugate`/`inverse`, shortest-path `slerp`/`nlerp`, `angle_between`, `to_axis_angle`,
+  normalization, the byte encoding, precision conversions (DECISIONS #8, #25, #30).
+- `Mat2`/`Mat3`/`Mat4` and `DMat2`/`DMat3`/`DMat4` from one macro family: products in a fixed
+  order, `transpose`, `determinant`, `try_inverse` with a singularity test relative to the
+  determinant's own rounding error, `col`/`row` → `Option`, rotations from quaternions and
+  angles, `from_scale_rotation_translation` and `to_scale_rotation_translation` → `Option`,
+  `transform_point3`/`transform_vector3`, `project_point3`/`try_project_point3`, the byte
+  encoding, `Mat3::write_wgsl_bytes` (48 bytes; DECISIONS #25), precision conversions.
+- Projections and views on `Mat4`/`DMat4` in wgpu's clip space (depth 0..1): `perspective_rh`,
+  `perspective_infinite_reverse_rh`, `orthographic_rh`; total `look_to_rh`/`look_at_rh` (also
+  on `Mat3` and `Quat`) with `try_` forms for degenerate directions (DECISIONS #8, #30).
+- `Affine2`/`DAffine2`: translation, rotation, scale, shear, composition, `try_inverse`,
+  `transform_point2`/`transform_vector2`, `transform_rect` (bounding rectangle), the
+  homogeneous `Mat3` form, the byte encoding (DECISIONS #19, #30).
+- Tests: 248 new golden hashes (1135 in all; the 887 of M1 unchanged), property tests of the
+  identities (`q·q⁻¹`, `m·m⁻¹`, Euler, matrix and TRS round trips), of projections against
+  hand-derived clip-space values and views against their definition (`tests/mat_props.rs`),
+  and a doctest on every new public item.
+- DECISIONS #30: the details of the M2 implementation.
+
+### Fixed
+
+- Found by the new property tests before release: a near-parallel `up` gave `look_to_rh` a
+  non-orthonormal basis; `from_rotation_arc` returned the identity for unit vectors whose dot
+  rounds just above −1; a column-norm singularity threshold rejected affine matrices with large
+  translations and accepted matrices with proportional columns.
+
 ## [0.1.0] - 2026-12-10
 
 Roadmap M1: the deterministic scalar layer, vectors and `Rect`; unpublished (DECISIONS #4).

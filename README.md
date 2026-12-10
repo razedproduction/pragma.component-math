@@ -25,27 +25,38 @@ on it.
 
 ## Status
 
-**M1 — the deterministic scalar layer, vectors and `Rect` (0.1.0).** `pragma_math::scalar`
-(elementary, rounding and interpolation functions for `f32`/`f64`, the same bits on every
-platform), `Vec2/3/4`, `DVec*`, `IVec*`, `UVec*`, `BVec*`, `Rect`/`DRect`, with a golden hash
-file checked in every build and exhaustive `f32` checks against `libm`. Quaternions and matrices
-(M2), transforms and bounds (M3) follow — see the [roadmap](docs/roadmap.md).
+**M2 — quaternions, matrices, projections and `Affine2` (0.2.0).** On top of M1's deterministic
+scalar layer, vectors and `Rect`: `Quat`/`DQuat` (Euler YXZ, `slerp`, `from_rotation_arc`, look
+rotations), `Mat2/3/4` and `DMat*` (inverse with a relative singularity test, TRS
+decomposition, WGSL layouts), the three projections of the convention — standard,
+**reverse-Z infinite** and orthographic, depth 0..1 — with total `look_to_rh`/`look_at_rh` views,
+and `Affine2`/`DAffine2` for 2D. One golden hash file of 1135 hashes is checked in every build.
+Transforms (`Affine3`, `Transform`, `Isometry3`, `LargeTransform`) and bounds follow in M3 —
+see the [roadmap](docs/roadmap.md).
 
 ```rust
-use pragma_math::{scalar, Rect, Vec2, Vec3};
+use pragma_math::{scalar, Mat4, Quat, Rect, Vec2, Vec3};
 
 assert_eq!(Vec3::FORWARD, -Vec3::Z); // right-handed, +Y up, −Z forward
 let (s, c) = scalar::sin_cos(0.5_f32); // the same bits on Windows and Linux
 assert_eq!((s, c), (scalar::sin(0.5), scalar::cos(0.5)));
 let button = Rect::from_min_size(Vec2::new(10.0, 10.0), Vec2::new(80.0, 24.0));
 assert!(button.contains(Vec2::new(10.0, 33.9)));
+
+// A camera: yaw a quarter turn left, a reverse-Z infinite projection, depth in 0..1.
+let yaw = Quat::from_euler(core::f32::consts::FRAC_PI_2, 0.0, 0.0);
+assert!((yaw * Vec3::FORWARD).abs_diff_eq(Vec3::NEG_X, 1e-6));
+let view = Mat4::look_at_rh(Vec3::new(0.0, 2.0, 5.0), Vec3::ZERO, Vec3::UP);
+let proj = Mat4::perspective_infinite_reverse_rh(1.0, 16.0 / 9.0, 0.1);
+let depth = (proj * view).project_point3(Vec3::ZERO).z;
+assert!(depth > 0.0 && depth < 1.0);
 ```
 
 ## Conventions
 
 Right-handed, +X right, +Y up, −Z forward; radians; column-major matrices acting on column
-vectors (`m * v`, `a * b` applies `b` first); quaternions `(x, y, z, w)`; clip space of
-`pragma_rhi` (depth 0..1). The full table is in [architecture §2](docs/architecture.md#2-conventions-decisions-8).
+vectors (`m * v`, `a * b` applies `b` first); quaternions `(x, y, z, w)`, Euler angles YXZ;
+clip space of `pragma_rhi` / wgpu (depth 0..1; reverse-Z infinite is the recommended projection). The full table is in [architecture §2](docs/architecture.md#2-conventions-decisions-8).
 
 ## Reliability
 

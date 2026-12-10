@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/*"]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.88"
 license = "MIT"
@@ -14,7 +14,7 @@ categories = ["game-development", "mathematics", "no-std"]
 
 [workspace.dependencies]
 # Internal crates: exact versions (lockstep), as in pragma.core (DECISIONS.md #4).
-pragma_math = { path = "crates/pragma_math", version = "=0.1.0" }
+pragma_math = { path = "crates/pragma_math", version = "=0.2.0" }
 
 # External - pure Rust only (deny.toml).
 # The only runtime dependency: transcendental functions in software, the same bits on every

@@ -12,6 +12,21 @@ macro_rules! ex {
     };
 }
 
+/// A doctest that imports several types under short aliases and names the scalar type `T`:
+/// `exm!([Quat as Q, Vec3 as V3], f32, "line", …)`. One example then serves both precisions.
+macro_rules! exm {
+    ([$($ty:ident as $alias:ident),+ $(,)?], $T:ident, $($line:expr),* $(,)?) => {
+        concat!(
+            "```\n",
+            $("use pragma_math::", stringify!($ty), " as ", stringify!($alias), ";\n",)+
+            "#[allow(unused_imports)] use pragma_math::scalar::Real as _;\n",
+            "#[allow(dead_code)] type T = ", stringify!($T), ";\n",
+            $($line, "\n",)*
+            "```"
+        )
+    };
+}
+
 /// `a + b + c + …` in source order: `(a + b) + c` (DECISIONS #9: one fixed order).
 macro_rules! fold {
     ($op:path; $a:expr) => { $a };

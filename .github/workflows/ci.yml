@@ -32,11 +32,14 @@ jobs:
       # exhaustive f32 checks of DECISIONS #22 run in the release build (`--include-ignored`).
       - run: cargo test --workspace --all-features
       - run: cargo test --workspace --all-features --release -- --include-ignored
+      # Outside `target/`, which rust-cache saves and restores: artifacts built for one runner's
+      # CPU die with SIGILL on another, and cargo's fingerprint (the same `native` flag) cannot
+      # tell them apart. This build always starts clean.
       - name: test (release, target-cpu=native)
         run: cargo test --workspace --all-features --release --tests
         env:
           RUSTFLAGS: -D warnings -C target-cpu=native
-          CARGO_TARGET_DIR: target/native
+          CARGO_TARGET_DIR: target-native
       # The library built without the `std` feature (from M1) has no `std` in its graph, so the
       # platform's float methods do not exist there: one half of the guard of DECISIONS #22
       # (clippy's `disallowed-methods` is the other, for builds where `std` is linked).

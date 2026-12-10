@@ -1,0 +1,15 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 26987168e928eb0bfd5a3f22accce657819ea5be3b6f0070723e5e021b98219b # shrinks to dir = Vec3 { x: -0.27560604, y: 0.7448512, z: 0.60764956 }, up = Vec3 { x: 0.0, y: 0.0, z: -1.0 }
+cc 0e9a9639ea142891b2b7b293cfaa69e73e6b6a5b6427207ff71f8ac0a6bbc3c6 # shrinks to from = Vec3 { x: -0.29327655, y: 0.86265045, z: -0.4120957 }, to = Vec3 { x: 0.0, y: 0.0, z: 1.0 }
+cc 847e5ea2fc885f6748a2eb00fdb077c063d053bef84bad733248c5142907548d # shrinks to eye = Vec3 { x: 0.0, y: 0.0, z: 0.0 }, dir = Vec3 { x: 0.0, y: -0.80757034, z: -0.5897712 }, up = Vec3 { x: 0.0, y: 0.0, z: -1.0 }, p = Vec3 { x: 0.0, y: 0.0, z: 0.0 }
+cc dcffa21c3efb9a1660214d44438888b39bad65e9faaa1e61927a9a257c4c452c # shrinks to dir = DVec3 { x: 0.49612057893849626, y: 0.26443278537482556, z: -0.8270064529207996 }, up = DVec3 { x: 0.0, y: 0.0, z: 1.0 }
+cc 02b8c604ad280ac009aa298c6bb7309b7e609d4ddcec7631494a94c69d1cee3d # shrinks to from = DVec3 { x: 0.6550202924291606, y: -0.37393735663168226, z: -0.6565967330266932 }, to = DVec3 { x: 0.0, y: 0.0, z: -1.0 }
+cc 86181cb8e4030efbc90262d0e52f571659cdb1a628de1f352d4bfc00308fffd6 # shrinks to eye = DVec3 { x: -34.41707036528884, y: -80.46697560885089, z: -25.345791021989843 }, dir = DVec3 { x: -0.40007933622637976, y: -0.40810047483042716, z: 0.8206037577100408 }, up = DVec3 { x: -0.39509377811428836, y: -0.3979527945565573, z: 0.8279700959575799 }, p = DVec3 { x: 0.0, y: 0.0, z: 0.0 }
+cc 19a0dddd56174346f150ba539d4205a242569d517356358d1d5347954590bbd9 # shrinks to eye = Vec3 { x: -80.01387, y: 76.15495, z: -91.06834 }, dir = Vec3 { x: 0.66604805, y: 0.7070525, z: 0.23760621 }, up = Vec3 { x: 0.5281552, y: 0.79058367, z: 0.30988622 }, p = Vec3 { x: 0.0, y: 0.0, z: 0.0 }
+cc e19e345cc197c980837828229243d17fc4ee2713d3314ffde3442c832721dd04 # shrinks to m = Mat4 { x_axis: Vec4 { x: 0.82145774, y: 8.422654, z: -7.2402425, w: 0.0 }, y_axis: Vec4 { x: 9.101099, y: -2.6213355, z: 4.146641, w: 0.0 }, z_axis: Vec4 { x: 0.0, y: 0.0, z: 0.0, w: 0.0 }, w_axis: Vec4 { x: 0.0, y: 0.0, z: 0.0, w: 0.0 } }, k = -0.01635831
+cc 0ea80d6f0d855a435528c5f2c48ede56ffdcebf4fdec3b4e3f3af1f6c10b4fbc # shrinks to m = DMat4 { x_axis: DVec4 { x: -1.2445545593841343, y: 9.292894275177584, z: 8.919921799543092, w: 2.6124574064718327 }, y_axis: DVec4 { x: 0.0, y: 0.0, z: 0.3773803226935668, w: -7.984450468304781 }, z_axis: DVec4 { x: 8.706817381935672, y: 5.302704668201727, z: 0.0, w: 0.0 }, w_axis: DVec4 { x: 0.0, y: 0.0, z: 0.0, w: 0.0 } }, k = -3.0346886952066607

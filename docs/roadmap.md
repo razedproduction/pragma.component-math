@@ -15,15 +15,15 @@ Legend: ✅ done · 🚧 in progress · 📋 planned
 |---|---|---|---|
 | M0 | 0.0.1 | Design and infrastructure, no code | ✅ |
 | M1 | 0.1.0 | The deterministic scalar layer, vectors, `Rect` — what the UI's M1 needs | ✅ |
-| M2 | 0.2.0 | Quaternions, matrices, projections, `Affine2` | 📋 |
+| M2 | 0.2.0 | Quaternions, matrices, projections, `Affine2` — cameras for the renderer's and editor's slices | ✅ |
 | M3 | 0.3.0 | Transforms (incl. `LargeTransform`, `Isometry3`), bounds, intersection and culling, batch functions | 📋 |
 | M4 | 0.4.0 | Interop and an integration example with the siblings | 📋 |
 | M5 | 0.5.0 | Hardening: accuracy suite, benchmarks and the bench gate, semver | 📋 |
 | M6 | 1.0.0 | API review, publication | 📋 |
 
 **Editor first.** The ecosystem's first goal is a minimal working editor (pragma.engine `docs/roadmap.md`).
-It needs M1 and M2 in full, early (renderer and UI slices), and a small part of M3 for picking
-and gizmos: see the [editor slice](#editor-slice).
+It needs M1 and M2 in full, early (renderer and UI slices) — both are done — and a small part of
+M3 for transforms, picking and gizmos: see the [editor slice](#editor-slice).
 
 ---
 
@@ -86,23 +86,35 @@ and gizmos: see the [editor slice](#editor-slice).
       ±3.006105 and never from `cosf`; 887 golden hashes identical in debug, release,
       `target-cpu=native`, `opt-level=1`, without `std`, and on Rust 1.88 and 1.99
 
-## M2 — Quaternions, matrices, projections (0.2.0) 📋
+## M2 — Quaternions, matrices, projections (0.2.0) ✅
 
-- [ ] `Quat`/`DQuat`: `from_axis_angle`, `from_rotation_x/y/z`, `from_euler(yaw, pitch, roll)` /
+- [x] `Quat`/`DQuat`: `from_axis_angle`, `from_rotation_x/y/z`, `from_euler(yaw, pitch, roll)` /
       `to_euler` (YXZ intrinsic, `q = q_y·q_x·q_z`, roll = 0 at the poles; #25), `FACING_FLIP`, `from_rotation_arc` (antiparallel inputs handled), `from_mat3`,
       `look_to_rh`, `mul_vec3`, `conjugate`, `inverse`, `slerp` (shortest path), `nlerp`,
-      `angle_between`, `to_axis_angle`
-- [ ] `Mat2/3/4` and `DMat*`: products, `transpose`, `determinant`, `try_inverse` (with a
+      `angle_between`, `to_axis_angle`; also `from_mat4`, `look_at_rh`, the `try_look_*` forms,
+      `try_normalize` / `normalize_or`, the byte encoding
+- [x] `Mat2/3/4` and `DMat*`: products, `transpose`, `determinant`, `try_inverse` (with a
       relative singularity threshold), `from_cols`, `from_quat`, `from_scale_rotation_translation`
       and back (`to_scale_rotation_translation` → `Option` for degenerate scale),
       `transform_point3`, `transform_vector3`, `project_point3`; `Mat3::write_wgsl_bytes`
-      (48 bytes; #25)
-- [ ] Projections and views (DECISIONS #8): `perspective_rh`, `perspective_infinite_reverse_rh`,
-      `orthographic_rh`, `look_to_rh`, `look_at_rh`; tests against hand-derived clip-space values
-      and against the `pragma_rhi` null backend's depth convention
-- [ ] `Affine2`/`DAffine2` (DECISIONS #19): translation, rotation, scale, shear, composition,
-      `try_inverse`, `transform_point`, `transform_rect` (bounding rect)
-- [ ] Identity proptests: `q * q⁻¹`, `m * m⁻¹`, Euler and matrix round trips
+      (48 bytes; #25); also `col`/`row` → `Option`, `try_project_point3`, `Mat3::look_to_rh`,
+      the 2D homogeneous `Mat3::transform_point2`/`transform_vector2`, precision conversions
+- [x] Projections and views (DECISIONS #8): `perspective_rh`, `perspective_infinite_reverse_rh`,
+      `orthographic_rh`, `look_to_rh`, `look_at_rh` (on `Mat4` and `DMat4`); tests against
+      hand-derived clip-space values (depth 0..1, +Y up, counter-clockwise front faces).
+      The cross-check against the `pragma_rhi` null backend's depth convention moves to M4's
+      integration example: `pragma_math` has no dependency on `pragma_rhi` (DECISIONS #2)
+- [x] `Affine2`/`DAffine2` (DECISIONS #19): translation, rotation, scale, shear, composition,
+      `try_inverse`, `transform_point2`, `transform_rect` (bounding rect), `to_mat3`/`from_mat3`
+- [x] Identity proptests: `q * q⁻¹`, `m * m⁻¹`, Euler and matrix round trips (`tests/mat_props.rs`),
+      and the golden suite extended to every new public function (248 hashes)
+- [x] **Decisions:** the details the roadmap left open — the view rotation of `Quat::look_to_rh`,
+      total views with fallbacks and `try_` forms, the singularity test relative to the
+      determinant's own rounding error, unchecked projection parameters, `from_rotation_arc` by the
+      half vector, `transform_rect` of empty rectangles (DECISIONS #30)
+- [x] Measured on the implementation: the 887 hashes of M1 did not move; all 1135 hashes are
+      identical in debug, release, `target-cpu=native`, `opt-level=1`, without `std`, and on Rust
+      1.88 and 1.99
 
 ## M3 — Transforms, bounds, batch functions (0.3.0) 📋
 
@@ -159,7 +171,9 @@ and gizmos: see the [editor slice](#editor-slice).
 Stages E0–E3 of pragma.engine `docs/roadmap.md`.
 
 - [x] E0: M1 complete (the UI's slice U1 and the runtime's M1 build on it)
-- [ ] E0–E1: M2 complete (cameras, projections, the renderer's slice R1)
+- [x] E0–E1: M2 complete (cameras, projections, the renderer's slice R1); `Affine2` for the UI's
+      widget transforms; screen → world unprojection through `Mat4::try_inverse` and
+      `project_point3`
 - [ ] E1: from M3, `Affine3` / `Transform` (the runtime's transforms) — or the runtime keeps its
       private `math` module until M3 (runtime DECISIONS #22) and switches mechanically
 - [ ] E3: from M3, `Aabb`, `Sphere`, `Plane`, `Ray` and ray vs AABB / sphere / plane / triangle

@@ -133,14 +133,17 @@ macro_rules! rect {
             }
 
             /// The overlap of two rectangles, or `None` if it is empty — also when they only
-            /// touch along an edge (DECISIONS #29).
+            /// touch along an edge, and whenever either rectangle is empty (DECISIONS #29).
             ///
             #[doc = ex!($R, concat!("use pragma_math::", stringify!($V), ";"), concat!("let a = V::from_min_max(", stringify!($V), "::ZERO, ", stringify!($V), "::splat(2.0));"), concat!("let b = V::from_min_max(", stringify!($V), "::ONE, ", stringify!($V), "::splat(3.0));"), concat!("assert_eq!(a.intersect(b), Some(V::from_min_max(", stringify!($V), "::ONE, ", stringify!($V), "::splat(2.0))));"), concat!("let c = V::from_min_max(", stringify!($V), "::splat(2.0), ", stringify!($V), "::splat(3.0));"), "assert_eq!(a.intersect(c), None);")]
             #[inline]
             #[must_use]
             pub fn intersect(self, other: Self) -> Option<Self> {
+                // The emptiness of the operands is tested too: the component-wise `max`/`min`
+                // ignore a NaN corner (IEEE `maxNum`/`minNum`), which would let an empty operand
+                // through.
                 let r = Self { min: self.min.max(other.min), max: self.max.min(other.max) };
-                if r.is_empty() { None } else { Some(r) }
+                if self.is_empty() || other.is_empty() || r.is_empty() { None } else { Some(r) }
             }
 
             /// The smallest rectangle containing both. An empty rectangle contributes nothing:

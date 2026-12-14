@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 0a4e2ca10055eb1a7aa596df64350452493fd709eef915075c5889e02bf28a99 # shrinks to a = DIsometry3 { rotation: DQuat { x: 0.2517938103098646, y: -0.6697533672895114, z: -0.6571267720468276, w: -0.2370964140456734 }, translation: DVec3 { x: 0.0, y: 0.0, z: 0.0 } }, b = DIsometry3 { rotation: DQuat { x: -0.25502498067904805, y: 0.6812325276530113, z: 0.6375895137774973, w: 0.25370083645529284 }, translation: DVec3 { x: 0.0, y: 0.0, z: 0.0 } }, p = DVec3 { x: 0.0, y: 0.0, z: 0.0 }, t = 0.0

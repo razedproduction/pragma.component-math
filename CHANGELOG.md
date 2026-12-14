@@ -4,6 +4,47 @@ The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versioni
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-14
+
+Roadmap M3: transforms, bounds, intersection and culling, batch functions — the transforms of
+the editor's stage E1, the picking and gizmo queries of E3, and the large-world transforms and
+culling of the renderer's slice R1; unpublished (DECISIONS #4).
+
+### Added
+
+- `Affine3`/`DAffine3`: a 3×3 linear part and a translation; exact composition, `try_inverse`,
+  `transform_point3`/`transform_vector3` (the operations and order of `Mat4`), `Mat4` and TRS
+  conversions, the byte encoding (DECISIONS #16, #31).
+- `Transform`/`DTransform` (40 / 80 bytes): TRS with the documented product and inverse (exact
+  for uniform scale), the exact `to_affine`/`to_mat4`, `try_from_affine`/`try_from_mat4`,
+  `rigid_part` (DECISIONS #16, #31).
+- `Isometry3`/`DIsometry3` (28 / 56 bytes): composition, total `inverse`, `renormalize`,
+  `interpolate`, conversions, `DIsometry3::relative_to` (DECISIONS #27).
+- `LargeTransform` (56 bytes): an `f64` translation with an `f32` rotation and scale;
+  `relative_to(origin) -> Affine3` computed in `f64` and rounded once, `* Transform`,
+  `to_dtransform`, `to_daffine3` (DECISIONS #19, #31).
+- Bounds with `D*` forms: closed `Aabb` (`EMPTY`, `try_from_points`, containment, intersection,
+  union, `transform` by Arvo's method), `Sphere` (`from_aabb`, `try_from_points`, overlaps,
+  `transform`, `projected_radius`), `Plane`, `Ray` (`intersect_aabb`, `intersect_sphere`,
+  `intersect_plane`, `intersect_triangle`, `transform` keeping `t`), `Frustum` from a
+  view-projection matrix (reverse-Z aware, optional far plane) with `contains_point`,
+  `test_sphere`/`test_aabb` → `Containment` and the `intersects_*` culling tests
+  (DECISIONS #19, #31).
+- Batch functions over slices: `Affine3::transform_points`/`transform_vectors`/
+  `transform_aabbs`/`mul_transforms`, `Transform::mul_transforms`/`to_affines`,
+  `Frustum::cull_spheres`/`cull_aabbs` and their `_soa` forms — bit-identical to the scalar
+  functions per element (DECISIONS #12, #31).
+- Tests: 225 new golden hashes (1360 in all; the 1135 of M1–M2 unchanged); property tests of the
+  transform identities (`tests/transform_props.rs`), brute-force `f64` oracles for every query
+  (`tests/bounds_props.rs`), batch = scalar (`tests/batch_props.rs`); a doctest on every new
+  public item.
+- DECISIONS #31: the details of the M3 implementation.
+
+### Fixed
+
+- Found by the new oracles before release: `Sphere::from_aabb` measured the radius from the
+  exact center, so far from the origin the rounded center left a corner of the box outside.
+
 ## [0.2.0] - 2026-12-10
 
 Roadmap M2: quaternions, matrices, projections and `Affine2` — the cameras of the renderer's

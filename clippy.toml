@@ -30,6 +30,13 @@ arithmetic-side-effects-allowed = [
     "mat::DMat4",
     "affine2::Affine2",
     "affine2::DAffine2",
+    "affine3::Affine3",
+    "affine3::DAffine3",
+    "transform::Transform",
+    "transform::DTransform",
+    "transform::Isometry3",
+    "transform::DIsometry3",
+    "transform::LargeTransform",
 ]
 
 # The guard of DECISIONS #22: with the `std` feature the platform's float methods are callable

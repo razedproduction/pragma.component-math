@@ -16,14 +16,14 @@ Legend: ✅ done · 🚧 in progress · 📋 planned
 | M0 | 0.0.1 | Design and infrastructure, no code | ✅ |
 | M1 | 0.1.0 | The deterministic scalar layer, vectors, `Rect` — what the UI's M1 needs | ✅ |
 | M2 | 0.2.0 | Quaternions, matrices, projections, `Affine2` — cameras for the renderer's and editor's slices | ✅ |
-| M3 | 0.3.0 | Transforms (incl. `LargeTransform`, `Isometry3`), bounds, intersection and culling, batch functions | 📋 |
+| M3 | 0.3.0 | Transforms (incl. `LargeTransform`, `Isometry3`), bounds, intersection and culling, batch functions | ✅ |
 | M4 | 0.4.0 | Interop and an integration example with the siblings | 📋 |
 | M5 | 0.5.0 | Hardening: accuracy suite, benchmarks and the bench gate, semver | 📋 |
 | M6 | 1.0.0 | API review, publication | 📋 |
 
 **Editor first.** The ecosystem's first goal is a minimal working editor (pragma.engine `docs/roadmap.md`).
-It needs M1 and M2 in full, early (renderer and UI slices) — both are done — and a small part of
-M3 for transforms, picking and gizmos: see the [editor slice](#editor-slice).
+It needs M1 and M2 in full, early (renderer and UI slices), and a small part of M3 for
+transforms, picking and gizmos — all three are done: see the [editor slice](#editor-slice).
 
 ---
 
@@ -116,26 +116,37 @@ M3 for transforms, picking and gizmos: see the [editor slice](#editor-slice).
       identical in debug, release, `target-cpu=native`, `opt-level=1`, without `std`, and on Rust
       1.88 and 1.99
 
-## M3 — Transforms, bounds, batch functions (0.3.0) 📋
+## M3 — Transforms, bounds, batch functions (0.3.0) ✅
 
-- [ ] `Affine3`/`DAffine3` and `Transform`/`DTransform` (DECISIONS #16; 40 bytes, #23): composition, inverse,
-      `transform_point`, `transform_vector`, conversions between them and to `Mat4`
-- [ ] `Isometry3`/`DIsometry3` (DECISIONS #27): composition, total `inverse`, `renormalize`,
-      `interpolate`, `transform_point`/`transform_vector`, `to_transform`/`to_affine`/`to_mat4`,
+- [x] `Affine3`/`DAffine3` and `Transform`/`DTransform` (DECISIONS #16; 40 bytes, #23): composition, inverse,
+      `transform_point3`, `transform_vector3` (the names of `Mat4`; #31), conversions between them and to `Mat4`;
+      also `try_from_affine`/`try_from_mat4`, `to_scale_rotation_translation`, the byte encoding
+- [x] `Isometry3`/`DIsometry3` (DECISIONS #27): composition, total `inverse`, `renormalize`,
+      `interpolate`, `transform_point3`/`transform_vector3`, `to_transform`/`to_affine`/`to_mat4`,
       `Transform::rigid_part`, `DIsometry3::relative_to`; proptests: `a * a.inverse() ≈ IDENTITY`,
-      agreement with `Transform` at unit scale
-- [ ] `LargeTransform` (DECISIONS #19): `relative_to(origin: DVec3) -> Affine3`, composition with
-      `Transform`, `to_dtransform`
-- [ ] `Aabb`, `Sphere`, `Plane`, `Ray`, `Frustum` (from a view-projection matrix, reverse-Z
+      bit-for-bit agreement with `Transform` at unit scale
+- [x] `LargeTransform` (DECISIONS #19): `relative_to(origin: DVec3) -> Affine3` (computed in `f64`,
+      rounded once), composition with `Transform`, `to_dtransform`, `to_daffine3`
+- [x] `Aabb`, `Sphere`, `Plane`, `Ray`, `Frustum` (from a view-projection matrix, reverse-Z
       aware, far plane optional for infinite projections), with `D*` variants;
       `projected_radius`
-- [ ] Queries: ray vs AABB / sphere / plane / triangle with distances; AABB–AABB, sphere–AABB,
+- [x] Queries: ray vs AABB / sphere / plane / triangle with distances; AABB–AABB, sphere–AABB,
       sphere–sphere; frustum vs AABB / sphere (inside / intersecting / outside); containment;
       `Aabb::transform` (Arvo); bounds of point sets
-- [ ] Batch functions over slices (DECISIONS #12): `transform_points`, `transform_vectors`,
-      `transform_aabbs`, `cull_aabbs`, `cull_spheres`, `mul_transforms`, over arrays of structs
-      and SoA slices; the result per element is bit-identical to the scalar function
-- [ ] Oracles: brute-force reference implementations for every query (proptest)
+- [x] Batch functions over slices (DECISIONS #12): `transform_points`, `transform_vectors`,
+      `transform_aabbs`, `cull_aabbs`, `cull_spheres`, `mul_transforms` (and `Transform::to_affines`),
+      over arrays of structs and SoA slices; the result per element is bit-identical to the scalar
+      function (property-tested, also for any split of the slice)
+- [x] Oracles: brute-force reference implementations for every query (proptest,
+      `tests/bounds_props.rs`): ray casts against the box's faces, the sphere's quadratic and
+      barycentrics; frustum tests against the clip-space inequalities of the matrix itself
+- [x] **Decisions:** the details the roadmap left open — method names, layouts, the TRS product
+      and inverse, `relative_to` in `f64`, closed bounds and their empty forms, ray parameters,
+      the frustum's depth planes, `projected_radius`, the batch API (DECISIONS #31)
+- [x] Measured on the implementation: 225 new golden hashes; the 1135 of M1–M2 did not move; all
+      1360 identical in debug, release, `target-cpu=native`, without `std`, and on Rust 1.88 and 1.99.
+      Found by the oracles before release: `Sphere::from_aabb` left a corner outside far from the
+      origin (DECISIONS #31)
 
 ## M4 — Interop and integration (0.4.0) 📋
 
@@ -174,10 +185,12 @@ Stages E0–E3 of pragma.engine `docs/roadmap.md`.
 - [x] E0–E1: M2 complete (cameras, projections, the renderer's slice R1); `Affine2` for the UI's
       widget transforms; screen → world unprojection through `Mat4::try_inverse` and
       `project_point3`
-- [ ] E1: from M3, `Affine3` / `Transform` (the runtime's transforms) — or the runtime keeps its
-      private `math` module until M3 (runtime DECISIONS #22) and switches mechanically
-- [ ] E3: from M3, `Aabb`, `Sphere`, `Plane`, `Ray` and ray vs AABB / sphere / plane / triangle
-      (picking fallback and gizmo hit tests in the editor), with their oracles
+- [x] E1: from M3, `Affine3` / `Transform` (the runtime's transforms; the runtime can switch from
+      its private `math` module, runtime DECISIONS #22); for the renderer's slice R1 also
+      `LargeTransform::relative_to` and `Frustum` culling
+- [x] E3: from M3, `Aabb`, `Sphere`, `Plane`, `Ray` and ray vs AABB / sphere / plane / triangle
+      (picking fallback and gizmo hit tests in the editor; `Ray::transform` keeps `t` in an
+      object's local space), with their oracles
 
 ## Out of scope
 

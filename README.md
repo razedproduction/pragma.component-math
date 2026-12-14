@@ -25,17 +25,17 @@ on it.
 
 ## Status
 
-**M2 — quaternions, matrices, projections and `Affine2` (0.2.0).** On top of M1's deterministic
-scalar layer, vectors and `Rect`: `Quat`/`DQuat` (Euler YXZ, `slerp`, `from_rotation_arc`, look
-rotations), `Mat2/3/4` and `DMat*` (inverse with a relative singularity test, TRS
-decomposition, WGSL layouts), the three projections of the convention — standard,
-**reverse-Z infinite** and orthographic, depth 0..1 — with total `look_to_rh`/`look_at_rh` views,
-and `Affine2`/`DAffine2` for 2D. One golden hash file of 1135 hashes is checked in every build.
-Transforms (`Affine3`, `Transform`, `Isometry3`, `LargeTransform`) and bounds follow in M3 —
-see the [roadmap](docs/roadmap.md).
+**M3 — transforms, bounds, culling and batch functions (0.3.0).** On top of M1's deterministic
+scalar layer, vectors and `Rect` and M2's quaternions, matrices, projections and `Affine2`:
+`Affine3`, `Transform`, the rigid `Isometry3` and the large-world `LargeTransform` (an `f64`
+position narrowed camera-relative in `f64`), closed `Aabb`/`Sphere` bounds, `Plane`, `Ray` casts
+against boxes, spheres, planes and triangles, a reverse-Z aware `Frustum` with sphere and box
+culling, `projected_radius`, and batch functions over slices (arrays of structs or SoA) that give
+the same bits as the scalar ones. One golden hash file of 1360 hashes is checked in every build.
+Interop and the integration example follow in M4 — see the [roadmap](docs/roadmap.md).
 
 ```rust
-use pragma_math::{scalar, Mat4, Quat, Rect, Vec2, Vec3};
+use pragma_math::{scalar, Aabb, Frustum, Mat4, Quat, Ray, Rect, Vec2, Vec3};
 
 assert_eq!(Vec3::FORWARD, -Vec3::Z); // right-handed, +Y up, −Z forward
 let (s, c) = scalar::sin_cos(0.5_f32); // the same bits on Windows and Linux
@@ -50,6 +50,13 @@ let view = Mat4::look_at_rh(Vec3::new(0.0, 2.0, 5.0), Vec3::ZERO, Vec3::UP);
 let proj = Mat4::perspective_infinite_reverse_rh(1.0, 16.0 / 9.0, 0.1);
 let depth = (proj * view).project_point3(Vec3::ZERO).z;
 assert!(depth > 0.0 && depth < 1.0);
+
+// Cull and pick: a frustum from the camera, a ray against a box.
+let frustum = Frustum::from_view_projection(proj * view);
+let crate_box = Aabb::from_center_half_extents(Vec3::ZERO, Vec3::splat(0.5));
+assert!(frustum.intersects_aabb(crate_box));
+let ray = Ray::new(Vec3::new(0.0, 0.0, 5.0), Vec3::FORWARD);
+assert_eq!(ray.intersect_aabb(crate_box), Some(4.5));
 ```
 
 ## Conventions

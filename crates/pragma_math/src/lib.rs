@@ -32,6 +32,7 @@ pub mod scalar;
 mod vec;
 mod affine2;
 mod affine3;
+mod batch;
 mod bounds;
 mod mat;
 mod quat;

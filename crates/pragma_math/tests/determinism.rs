@@ -2399,6 +2399,132 @@ fn bounds_suite(g: &mut Golden) {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Batch functions over slices (M3).
+// ---------------------------------------------------------------------------------------------
+
+/// The batch functions of one precision over slices of several lengths (0 to 300), with a
+/// mismatched output length for every one.
+macro_rules! batch_suite {
+    ($g:ident, $T:ident, $Q:ident, $V3:ident, $M4:ident, $A:ident, $Tr:ident, $Aabb:ident,
+     $Sphere:ident, $Frustum:ident, $seed:expr) => {{
+        let s: Vec<$T> = corpus($seed);
+        let ordinary: Vec<$T> = s.iter().copied().filter(|x| x.abs() <= 10.0).collect();
+        let pick = |i: usize, k: usize| ordinary[(i * 7 + k * 13 + 1) % ordinary.len()];
+        let raw = |i: usize, k: usize| s[(i * 5 + k * 11 + 3) % s.len()];
+        let pv = |i: usize, k: usize| $V3::new(pick(i, k), pick(i, k + 1), pick(i, k + 2));
+        let item = |i: usize, k: usize| if i % 5 == 0 { raw(i, k) } else { pick(i, k) };
+        let lens = [0usize, 1, 3, 17, 64, 300];
+        let affine = |i: usize| {
+            if i % 7 == 0 {
+                $A::from_cols_array(core::array::from_fn(|k| raw(i, k)))
+            } else {
+                $A::from_scale_rotation_translation(
+                    pv(i, 0),
+                    $Q::from_euler(pick(i, 3), pick(i, 4), pick(i, 5)),
+                    pv(i, 6),
+                )
+            }
+        };
+        let trs = |i: usize| $Tr::from_array(core::array::from_fn(|k| item(i, k)));
+        let point = |i: usize| $V3::new(item(i, 0), item(i, 1), item(i, 2)) * 2.0;
+        let cases: Vec<(usize, usize)> = lens
+            .iter()
+            .enumerate()
+            .flat_map(|(j, &n)| [(j, n), (j + 100, n)])
+            .collect();
+
+        let n = |f: &str| format!("{}::{f}", stringify!($A));
+        $g.map(&n("batch_transform"), &cases, |&(j, len)| {
+            let a = affine(j + 1);
+            let pts: Vec<$V3> = (0..len).map(|i| point(i + j)).collect();
+            let boxes: Vec<$Aabb> = (0..len)
+                .map(|i| $Aabb::from_corners(point(i + j), point(i + j + 9)))
+                .collect();
+            let mut o1 = vec![$V3::ZERO; len];
+            let mut o2 = vec![$V3::ZERO; len];
+            let mut o3 = vec![$Aabb::EMPTY; len];
+            let mut bad = vec![$V3::ZERO; len + 1];
+            let r = (
+                a.transform_points(&pts, &mut o1),
+                a.transform_vectors(&pts, &mut o2),
+                a.transform_aabbs(&boxes, &mut o3),
+                a.transform_points(&pts, &mut bad),
+            );
+            (r, o1, o2, o3)
+        });
+        $g.map(&n("mul_transforms"), &cases, |&(j, len)| {
+            let l: Vec<$A> = (0..len).map(|i| affine(i + j)).collect();
+            let r: Vec<$A> = (0..len).map(|i| affine(i * 3 + j + 1)).collect();
+            let mut out = vec![$A::IDENTITY; len];
+            let ok = $A::mul_transforms(&l, &r, &mut out);
+            let bad = $A::mul_transforms(&l, &r[..len.saturating_sub(1)], &mut out);
+            (ok, bad, out)
+        });
+        let n = |f: &str| format!("{}::{f}", stringify!($Tr));
+        $g.map(&n("batch"), &cases, |&(j, len)| {
+            let l: Vec<$Tr> = (0..len).map(|i| trs(i + j)).collect();
+            let r: Vec<$Tr> = (0..len).map(|i| trs(i * 3 + j + 1)).collect();
+            let mut out = vec![$Tr::IDENTITY; len];
+            let mut aff = vec![$A::IDENTITY; len];
+            let ok = (
+                $Tr::mul_transforms(&l, &r, &mut out),
+                $Tr::to_affines(&l, &mut aff),
+            );
+            let bad = $Tr::to_affines(&l, &mut vec![$A::IDENTITY; len + 2]);
+            (ok, bad, out, aff)
+        });
+        let n = |f: &str| format!("{}::{f}", stringify!($Frustum));
+        $g.map(&n("cull"), &cases, |&(j, len)| {
+            let view = $M4::look_at_rh(pv(j, 0) * 3.0, pv(j, 3), $V3::UP);
+            let f = $Frustum::from_view_projection(match j % 3 {
+                0 => $M4::perspective_infinite_reverse_rh(1.0, 1.5, 0.1) * view,
+                1 => $M4::perspective_rh(0.8, 1.0, 0.1, 20.0) * view,
+                _ => $M4::orthographic_rh(-5.0, 5.0, -5.0, 5.0, 0.0, 20.0) * view,
+            });
+            let centers: Vec<$V3> = (0..len).map(|i| point(i + j) * 2.0).collect();
+            let radii: Vec<$T> = (0..len).map(|i| item(i + j, 4)).collect();
+            let spheres: Vec<$Sphere> = centers
+                .iter()
+                .zip(&radii)
+                .map(|(&c, &r)| $Sphere::new(c, r))
+                .collect();
+            let maxs: Vec<$V3> = (0..len)
+                .map(|i| centers[i] + point(i + j + 5).abs())
+                .collect();
+            let boxes: Vec<$Aabb> = centers
+                .iter()
+                .zip(&maxs)
+                .map(|(&a, &b)| $Aabb::from_min_max(a, b))
+                .collect();
+            let mut v = [
+                vec![false; len],
+                vec![false; len],
+                vec![false; len],
+                vec![false; len],
+            ];
+            let [v0, v1, v2, v3] = &mut v;
+            let r = (
+                f.cull_spheres(&spheres, v0),
+                f.cull_spheres_soa(&centers, &radii, v1),
+                f.cull_aabbs(&boxes, v2),
+                f.cull_aabbs_soa(&centers, &maxs, v3),
+                f.cull_spheres(&spheres, &mut vec![false; len + 1]),
+            );
+            (r, v.to_vec())
+        });
+    }};
+}
+
+fn batch_suite(g: &mut Golden) {
+    batch_suite!(
+        g, f32, Quat, Vec3, Mat4, Affine3, Transform, Aabb, Sphere, Frustum, 0x6_0035
+    );
+    batch_suite!(
+        g, f64, DQuat, DVec3, DMat4, DAffine3, DTransform, DAabb, DSphere, DFrustum, 0x6_0067
+    );
+}
+
+// ---------------------------------------------------------------------------------------------
 // The suite.
 // ---------------------------------------------------------------------------------------------
 
@@ -2412,5 +2538,6 @@ fn golden() {
     rotation_suite(&mut g);
     transform_suite(&mut g);
     bounds_suite(&mut g);
+    batch_suite(&mut g);
     g.check();
 }

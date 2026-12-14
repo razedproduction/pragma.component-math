@@ -1352,3 +1352,11 @@ DFrustum::from_view_projection e981a7aa3e54c085
 DFrustum::contains_point 6473b466a294d15e
 DFrustum::test_sphere e3dae8b45fddefa5
 DFrustum::test_aabb 55d506def31d4572
+Affine3::batch_transform 9bf32d86f3a04989
+Affine3::mul_transforms 3ae567da1d9864a5
+Transform::batch 8a0ef5562eff267a
+Frustum::cull 94fe6423d37db77f
+DAffine3::batch_transform fd1f17f0636a57c4
+DAffine3::mul_transforms a2b134a5226e69d9
+DTransform::batch cd75ecb8e595c2af
+DFrustum::cull 386ceb7deac09c4f

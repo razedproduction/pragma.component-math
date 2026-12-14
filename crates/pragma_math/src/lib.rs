@@ -32,6 +32,7 @@ pub mod scalar;
 mod vec;
 mod affine2;
 mod affine3;
+mod bounds;
 mod mat;
 mod quat;
 mod rect;
@@ -39,6 +40,9 @@ mod transform;
 
 pub use affine2::{Affine2, DAffine2};
 pub use affine3::{Affine3, DAffine3};
+pub use bounds::{
+    Aabb, Containment, DAabb, DFrustum, DPlane, DRay, DSphere, Frustum, Plane, Ray, Sphere,
+};
 pub use mat::{DMat2, DMat3, DMat4, Mat2, Mat3, Mat4};
 pub use quat::{DQuat, Quat};
 pub use rect::{DRect, Rect};

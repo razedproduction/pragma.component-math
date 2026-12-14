@@ -27,6 +27,9 @@
 
 use pragma_math::scalar::{self, Real};
 use pragma_math::{
+    Aabb, Containment, DAabb, DFrustum, DPlane, DRay, DSphere, Frustum, Plane, Ray, Sphere,
+};
+use pragma_math::{
     Affine2, Affine3, BVec2, BVec3, BVec4, DAffine2, DAffine3, DIsometry3, DMat2, DMat3, DMat4,
     DQuat, DRect, DTransform, DVec2, DVec3, DVec4, IVec2, IVec3, IVec4, Isometry3, LargeTransform,
     Mat2, Mat3, Mat4, Quat, Rect, Transform, UVec2, UVec3, UVec4, Vec2, Vec3, Vec4,
@@ -160,6 +163,27 @@ macro_rules! feed_via_cols {
 feed_via_cols!(Mat2, Mat3, Mat4, DMat2, DMat3, DMat4, Affine2, DAffine2);
 feed_via_cols!(Affine3, DAffine3);
 feed_via_array!(Transform, DTransform, Isometry3, DIsometry3);
+
+feed_via_array!(Aabb, DAabb, Sphere, DSphere, Plane, DPlane, Ray, DRay);
+
+impl Feed for Containment {
+    fn feed(&self, h: &mut Fnv) {
+        (*self as u8).feed(h);
+    }
+}
+
+macro_rules! feed_frustum {
+    ($($F:ident),+) => {
+        $(
+            impl Feed for $F {
+                fn feed(&self, h: &mut Fnv) {
+                    (self.left, self.right, self.bottom, self.top, self.near, self.far).feed(h);
+                }
+            }
+        )+
+    };
+}
+feed_frustum!(Frustum, DFrustum);
 
 impl Feed for LargeTransform {
     fn feed(&self, h: &mut Fnv) {
@@ -1994,6 +2018,387 @@ fn transform_suite(g: &mut Golden) {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Bounds and queries: `Aabb`, `Sphere`, `Plane`, `Ray`, `Frustum` (M3).
+// ---------------------------------------------------------------------------------------------
+
+/// The bounds of one precision. Raw corpus values mixed with structured inputs: boxes and
+/// spheres near each other so that every query has hits and misses, empty and NaN bounds, rays
+/// aimed at the bounds, the three projections with a view.
+macro_rules! bounds_suite {
+    ($g:ident, $T:ident, $Q:ident, $V3:ident, $V4:ident, $M4:ident, $A:ident, $Aabb:ident,
+     $Sphere:ident, $Plane:ident, $Ray:ident, $Frustum:ident, $seed:expr) => {{
+        let s: Vec<$T> = corpus($seed);
+        let ordinary: Vec<$T> = s.iter().copied().filter(|x| x.abs() <= 10.0).collect();
+        let pick = |i: usize, k: usize| ordinary[(i * 7 + k * 13 + 1) % ordinary.len()];
+        let raw = |i: usize, k: usize| s[(i * 5 + k * 11 + 3) % s.len()];
+        let sc: Vec<$T> = s.clone();
+        let n_items = s.len() / 2;
+        let pv = |i: usize, k: usize| $V3::new(pick(i, k), pick(i, k + 1), pick(i, k + 2));
+        let v3: Vec<$V3> = vectors::<$T, $V3, 3>(
+            &[$V3::ZERO, $V3::X, $V3::NEG_Y, $V3::NAN, $V3::INFINITY],
+            &s,
+            $V3::from_array,
+        );
+        let bytes = byte_corpus($seed ^ 0xd);
+
+        // Boxes.
+        let mut boxes: Vec<$Aabb> = vec![
+            $Aabb::EMPTY,
+            $Aabb::from_min_max($V3::ONE, $V3::ZERO),
+            $Aabb::from_min_max($V3::ZERO, $V3::NAN),
+            $Aabb::from_min_max($V3::ONE, $V3::ONE),
+            $Aabb::from_min_max($V3::splat(-1.0), $V3::ONE),
+        ];
+        for i in 0..n_items {
+            boxes.push($Aabb::from_array(core::array::from_fn(|k| raw(i, k))));
+            boxes.push($Aabb::from_center_half_extents(
+                pv(i, 0),
+                pv(i, 3).abs() * 0.5,
+            ));
+        }
+        // Spheres.
+        let mut spheres: Vec<$Sphere> = vec![
+            $Sphere::EMPTY,
+            $Sphere::new($V3::ZERO, 0.0),
+            $Sphere::new($V3::ZERO, -1.0),
+            $Sphere::new($V3::NAN, 1.0),
+            $Sphere::new($V3::ONE, 2.0),
+        ];
+        for i in 0..n_items {
+            spheres.push($Sphere::from_array(core::array::from_fn(|k| raw(i, k))));
+            spheres.push($Sphere::new(pv(i, 1), pick(i, 4).abs() * 0.5));
+        }
+        // Planes.
+        let mut planes: Vec<$Plane> = vec![
+            $Plane::default(),
+            $Plane::from_normal_d($V3::Y, 0.0),
+            $Plane::from_normal_d($V3::NAN, 1.0),
+        ];
+        for i in 0..n_items {
+            planes.push($Plane::from_array(core::array::from_fn(|k| raw(i, k))));
+            planes.push($Plane::from_point_normal(
+                pv(i, 0),
+                pv(i, 3).normalize_or($V3::Y),
+            ));
+        }
+        // Rays: raw, and aimed from a random point at a random point near the bounds.
+        let mut rays: Vec<$Ray> = vec![
+            $Ray::default(),
+            $Ray::new($V3::ZERO, $V3::FORWARD),
+            $Ray::new($V3::NAN, $V3::X),
+            $Ray::new($V3::ZERO, $V3::new(0.0, 0.0, 0.0)),
+        ];
+        for i in 0..n_items {
+            rays.push($Ray::from_array(core::array::from_fn(|k| raw(i, k))));
+            let from = pv(i, 2) * 3.0;
+            let to = pv(i, 5);
+            let d = if i % 2 == 0 {
+                (to - from).normalize_or($V3::X)
+            } else {
+                to - from
+            };
+            rays.push($Ray::new(from, d));
+        }
+        // Affine transforms.
+        let mut af: Vec<$A> = vec![$A::IDENTITY, $A::ZERO, $A::NAN];
+        for i in 0..n_items / 2 {
+            af.push($A::from_cols_array(core::array::from_fn(|k| raw(i, k))));
+            af.push($A::from_scale_rotation_translation(
+                pv(i, 0),
+                $Q::from_euler(pick(i, 3), pick(i, 4), pick(i, 5)),
+                pv(i, 6),
+            ));
+        }
+        // Frustums: the three projections with views, raw and NaN matrices.
+        let mut fr: Vec<$Frustum> = vec![
+            $Frustum::default(),
+            $Frustum::from_view_projection($M4::NAN),
+            $Frustum::from_view_projection($M4::IDENTITY),
+        ];
+        for i in 0..256 {
+            fr.push($Frustum::from_view_projection($M4::from_cols_array(
+                core::array::from_fn(|k| raw(i, k)),
+            )));
+            let view = $M4::look_at_rh(pv(i, 0) * 3.0, pv(i, 3), $V3::UP);
+            let fov = pick(i, 6).abs() * 0.25 + 0.2;
+            let aspect = pick(i, 7).abs() * 0.3 + 0.5;
+            let proj = match i % 3 {
+                0 => $M4::perspective_infinite_reverse_rh(fov, aspect, 0.1),
+                1 => $M4::perspective_rh(fov, aspect, 0.1, 50.0),
+                _ => $M4::orthographic_rh(-5.0, 5.0, -4.0, 4.0, -1.0, 30.0),
+            };
+            fr.push($Frustum::from_view_projection(proj * view));
+        }
+        let mats: Vec<$M4> = (0..512)
+            .map(|i| {
+                if i % 4 == 0 {
+                    $M4::from_cols_array(core::array::from_fn(|k| raw(i, k)))
+                } else {
+                    let view = $M4::look_at_rh(pv(i, 0) * 3.0, pv(i, 3), $V3::UP);
+                    match i % 4 {
+                        1 => $M4::perspective_infinite_reverse_rh(0.9, 1.5, 0.05) * view,
+                        2 => $M4::perspective_rh(1.2, 0.75, 0.5, 100.0) * view,
+                        _ => $M4::orthographic_rh(-2.0, 2.0, -1.0, 1.0, 0.5, 9.0) * view,
+                    }
+                }
+            })
+            .collect();
+
+        let bb: Vec<($Aabb, $Aabb)> = pairs(&boxes);
+        let bv: Vec<($Aabb, $V3)> = (0..boxes.len())
+            .map(|i| (boxes[i], v3[(i * 3 + 2) % v3.len()]))
+            .collect();
+        let bt: Vec<($Aabb, $T)> = (0..boxes.len())
+            .map(|i| (boxes[i], sc[(i * 5 + 1) % sc.len()]))
+            .collect();
+        let ba: Vec<($Aabb, $A)> = (0..boxes.len())
+            .map(|i| (boxes[i], af[(i * 3 + 1) % af.len()]))
+            .collect();
+        let point_sets: Vec<Vec<$V3>> = (0..256usize)
+            .map(|i| {
+                (0..i % 9)
+                    .map(|k| v3[(i * 11 + k * 5) % v3.len()])
+                    .collect()
+            })
+            .collect();
+        let ss: Vec<($Sphere, $Sphere)> = pairs(&spheres);
+        let sv: Vec<($Sphere, $V3)> = (0..spheres.len())
+            .map(|i| (spheres[i], v3[(i * 3 + 2) % v3.len()]))
+            .collect();
+        let sb: Vec<($Sphere, $Aabb)> = (0..spheres.len())
+            .map(|i| (spheres[i], boxes[(i * 5 + 3) % boxes.len()]))
+            .collect();
+        let sa: Vec<($Sphere, $A)> = (0..spheres.len())
+            .map(|i| (spheres[i], af[(i * 3 + 1) % af.len()]))
+            .collect();
+        let sm: Vec<($Sphere, $M4)> = (0..spheres.len())
+            .map(|i| {
+                let proj = match i % 4 {
+                    0 => {
+                        $M4::perspective_infinite_reverse_rh(pick(i, 0).abs() * 0.2 + 0.3, 1.0, 0.1)
+                    }
+                    1 => $M4::perspective_rh(1.0, 1.5, 0.1, 10.0),
+                    2 => $M4::orthographic_rh(-1.0, 1.0, -2.0, 2.0, 0.0, 10.0),
+                    _ => mats[i % mats.len()],
+                };
+                (spheres[i], proj)
+            })
+            .collect();
+        let pv3: Vec<($Plane, $V3)> = (0..planes.len())
+            .map(|i| (planes[i], v3[(i * 3 + 2) % v3.len()]))
+            .collect();
+        let tri: Vec<($V3, $V3, $V3)> = triples(&v3);
+        let rb: Vec<($Ray, $Aabb)> = (0..rays.len())
+            .map(|i| (rays[i], boxes[(i * 3 + 1) % boxes.len()]))
+            .collect();
+        let rs: Vec<($Ray, $Sphere)> = (0..rays.len())
+            .map(|i| (rays[i], spheres[(i * 3 + 1) % spheres.len()]))
+            .collect();
+        let rp: Vec<($Ray, $Plane)> = (0..rays.len())
+            .map(|i| (rays[i], planes[(i * 3 + 1) % planes.len()]))
+            .collect();
+        let rtri: Vec<($Ray, ($V3, $V3, $V3))> = (0..rays.len())
+            .map(|i| {
+                let t = if i % 2 == 0 {
+                    tri[i % tri.len()]
+                } else {
+                    (pv(i, 0), pv(i, 1), pv(i, 2))
+                };
+                (rays[i], t)
+            })
+            .collect();
+        let ra: Vec<($Ray, $A)> = (0..rays.len())
+            .map(|i| (rays[i], af[(i * 3 + 1) % af.len()]))
+            .collect();
+        let rt: Vec<($Ray, $T)> = (0..rays.len())
+            .map(|i| (rays[i], sc[(i * 5 + 1) % sc.len()]))
+            .collect();
+        let fv: Vec<($Frustum, $V3)> = (0..fr.len())
+            .flat_map(|i| (0..8).map(move |k| (i, k)))
+            .map(|(i, k)| (fr[i], v3[(i * 3 + k * 7) % v3.len()]))
+            .collect();
+        let fs: Vec<($Frustum, $Sphere)> = (0..fr.len())
+            .flat_map(|i| (0..8).map(move |k| (i, k)))
+            .map(|(i, k)| (fr[i], spheres[(i * 5 + k * 3) % spheres.len()]))
+            .collect();
+        let fb: Vec<($Frustum, $Aabb)> = (0..fr.len())
+            .flat_map(|i| (0..8).map(move |k| (i, k)))
+            .map(|(i, k)| (fr[i], boxes[(i * 5 + k * 3) % boxes.len()]))
+            .collect();
+
+        let n = |f: &str| format!("{}::{f}", stringify!($Aabb));
+        $g.map(&n("consts"), &[()], |_| {
+            ($Aabb::EMPTY, $Aabb::BYTE_LEN, $Aabb::default())
+        });
+        $g.map(&n("constructors"), &bv, |&(b, v)| {
+            (
+                $Aabb::from_min_max(b.min, v),
+                $Aabb::from_corners(b.min, v),
+                $Aabb::from_center_half_extents(b.max, v),
+            )
+        });
+        $g.map(&n("try_from_points"), &point_sets, |p| {
+            $Aabb::try_from_points(p)
+        });
+        $g.map(&n("measures"), &boxes, |b| {
+            (b.is_empty(), b.center(), b.half_extents(), b.size())
+        });
+        $g.map(&n("corners"), &boxes, |b| b.corners());
+        $g.map(&n("contains_point"), &bv, |&(b, p)| {
+            (b.contains_point(p), b.contains_point(b.center()))
+        });
+        $g.map(&n("contains_aabb"), &bb, |&(a, b)| {
+            (a.contains_aabb(b), a.contains_aabb(a))
+        });
+        $g.map(&n("intersects_aabb"), &bb, |&(a, b)| a.intersects_aabb(b));
+        $g.map(&n("intersect"), &bb, |&(a, b)| a.intersect(b));
+        $g.map(&n("union"), &bb, |&(a, b)| a.union(b));
+        $g.map(&n("inflate"), &bt, |&(b, t)| b.inflate(t));
+        $g.map(&n("closest_point"), &bv, |&(b, p)| {
+            (b.closest_point(p), b.distance_squared_to_point(p))
+        });
+        $g.map(&n("transform"), &ba, |&(b, a)| b.transform(a));
+        $g.map(&n("to_from_array"), &boxes, |b| {
+            (b.to_array(), $Aabb::from_array(b.to_array()))
+        });
+        $g.map(&n("write_le_bytes"), &boxes, |b| {
+            let mut buf = [0u8; 60];
+            (
+                b.write_le_bytes(&mut buf),
+                buf,
+                b.write_le_bytes(&mut buf[..$Aabb::BYTE_LEN - 1]),
+            )
+        });
+        $g.map(
+            &n("from_le_bytes"),
+            &[bytes.clone(), full_bytes($Aabb::BYTE_LEN, $seed)].concat(),
+            |b| $Aabb::from_le_bytes(b),
+        );
+
+        let n = |f: &str| format!("{}::{f}", stringify!($Sphere));
+        $g.map(&n("consts"), &[()], |_| {
+            ($Sphere::EMPTY, $Sphere::BYTE_LEN, $Sphere::default())
+        });
+        $g.map(&n("new_is_empty"), &sv, |&(s, v)| {
+            ($Sphere::new(v, s.radius), s.is_empty())
+        });
+        $g.map(&n("from_aabb"), &boxes, |&b| $Sphere::from_aabb(b));
+        $g.map(&n("try_from_points"), &point_sets, |p| {
+            $Sphere::try_from_points(p)
+        });
+        $g.map(&n("contains_point"), &sv, |&(s, p)| {
+            (s.contains_point(p), s.contains_point(s.center))
+        });
+        $g.map(&n("intersects_sphere"), &ss, |&(a, b)| {
+            a.intersects_sphere(b)
+        });
+        $g.map(&n("intersects_aabb"), &sb, |&(s, b)| s.intersects_aabb(b));
+        $g.map(&n("transform"), &sa, |&(s, a)| s.transform(a));
+        $g.map(&n("projected_radius"), &sm, |&(s, m)| s.projected_radius(m));
+        $g.map(&n("to_from_array"), &spheres, |s| {
+            (s.to_array(), $Sphere::from_array(s.to_array()))
+        });
+        $g.map(&n("write_le_bytes"), &spheres, |s| {
+            let mut buf = [0u8; 40];
+            (
+                s.write_le_bytes(&mut buf),
+                buf,
+                s.write_le_bytes(&mut buf[..$Sphere::BYTE_LEN - 1]),
+            )
+        });
+        $g.map(&n("from_le_bytes"), &bytes, |b| $Sphere::from_le_bytes(b));
+
+        let n = |f: &str| format!("{}::{f}", stringify!($Plane));
+        $g.map(&n("consts"), &[()], |_| {
+            ($Plane::BYTE_LEN, $Plane::default())
+        });
+        $g.map(&n("constructors"), &pv3, |&(p, v)| {
+            (
+                $Plane::from_normal_d(v, p.d),
+                $Plane::from_point_normal(v, p.normal),
+            )
+        });
+        $g.map(&n("try_from_points"), &tri, |&(a, b, c)| {
+            $Plane::try_from_points(a, b, c)
+        });
+        $g.map(&n("try_normalize"), &planes, |p| p.try_normalize());
+        $g.map(&n("signed_distance"), &pv3, |&(p, v)| {
+            (p.signed_distance(v), p.project_point(v))
+        });
+        $g.map(&n("vec4_array"), &planes, |p| {
+            (
+                p.to_vec4(),
+                $Plane::from_vec4(p.to_vec4()),
+                p.to_array(),
+                $Plane::from_array(p.to_array()),
+            )
+        });
+        $g.map(&n("write_le_bytes"), &planes, |p| {
+            let mut buf = [0u8; 40];
+            (
+                p.write_le_bytes(&mut buf),
+                buf,
+                p.write_le_bytes(&mut buf[..$Plane::BYTE_LEN - 1]),
+            )
+        });
+        $g.map(&n("from_le_bytes"), &bytes, |b| $Plane::from_le_bytes(b));
+
+        let n = |f: &str| format!("{}::{f}", stringify!($Ray));
+        $g.map(&n("consts"), &[()], |_| ($Ray::BYTE_LEN, $Ray::default()));
+        $g.map(&n("new_at"), &rt, |&(r, t)| {
+            ($Ray::new(r.direction, r.origin), r.at(t))
+        });
+        $g.map(&n("transform"), &ra, |&(r, a)| r.transform(a));
+        $g.map(&n("intersect_aabb"), &rb, |&(r, b)| r.intersect_aabb(b));
+        $g.map(&n("intersect_sphere"), &rs, |&(r, s)| r.intersect_sphere(s));
+        $g.map(&n("intersect_plane"), &rp, |&(r, p)| r.intersect_plane(p));
+        $g.map(&n("intersect_triangle"), &rtri, |&(r, (a, b, c))| {
+            (r.intersect_triangle(a, b, c), r.intersect_triangle(a, c, b))
+        });
+        $g.map(&n("to_from_array"), &rays, |r| {
+            (r.to_array(), $Ray::from_array(r.to_array()))
+        });
+        $g.map(&n("write_le_bytes"), &rays, |r| {
+            let mut buf = [0u8; 60];
+            (
+                r.write_le_bytes(&mut buf),
+                buf,
+                r.write_le_bytes(&mut buf[..$Ray::BYTE_LEN - 1]),
+            )
+        });
+        $g.map(
+            &n("from_le_bytes"),
+            &[bytes.clone(), full_bytes($Ray::BYTE_LEN, $seed)].concat(),
+            |b| $Ray::from_le_bytes(b),
+        );
+
+        let n = |f: &str| format!("{}::{f}", stringify!($Frustum));
+        $g.map(&n("default"), &[()], |_| $Frustum::default());
+        $g.map(&n("from_view_projection"), &mats, |&m| {
+            $Frustum::from_view_projection(m)
+        });
+        $g.map(&n("contains_point"), &fv, |&(f, p)| f.contains_point(p));
+        $g.map(&n("test_sphere"), &fs, |&(f, s)| {
+            (f.test_sphere(s), f.intersects_sphere(s))
+        });
+        $g.map(&n("test_aabb"), &fb, |&(f, b)| {
+            (f.test_aabb(b), f.intersects_aabb(b))
+        });
+        let _ = $V4::ZERO;
+    }};
+}
+
+fn bounds_suite(g: &mut Golden) {
+    bounds_suite!(
+        g, f32, Quat, Vec3, Vec4, Mat4, Affine3, Aabb, Sphere, Plane, Ray, Frustum, 0x6_0034
+    );
+    bounds_suite!(
+        g, f64, DQuat, DVec3, DVec4, DMat4, DAffine3, DAabb, DSphere, DPlane, DRay, DFrustum,
+        0x6_0066
+    );
+}
+
+// ---------------------------------------------------------------------------------------------
 // The suite.
 // ---------------------------------------------------------------------------------------------
 
@@ -2006,5 +2411,6 @@ fn golden() {
     rect_suite(&mut g);
     rotation_suite(&mut g);
     transform_suite(&mut g);
+    bounds_suite(&mut g);
     g.check();
 }

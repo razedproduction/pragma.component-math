@@ -156,7 +156,11 @@ macro_rules! transform_props {
                     prop_assert_eq!(a.to_mat4(), at.to_mat4());
                     prop_assert!((a * b).transform_point3(p).abs_diff_eq(a.transform_point3(b.transform_point3(p)), tol(1e3)));
                     // Interpolation: exact at t = 0, the right rotation at t = 1.
-                    prop_assert_eq!(a.interpolate(b, 0.0), a);
+                    // Exact at t = 0 for the translation; the rotation up to the rounding of `slerp`'s
+                    // nlerp branch (DECISIONS #30).
+                    let s0 = a.interpolate(b, 0.0);
+                    prop_assert_eq!(s0.translation, a.translation);
+                    prop_assert!(s0.rotation.abs_diff_eq(a.rotation, 10.0 * EPS));
                     let e = a.interpolate(b, 1.0);
                     prop_assert_eq!(e.translation, b.translation);
                     prop_assert!(e.rotation.abs_diff_eq(b.rotation, 10.0 * EPS) || e.rotation.abs_diff_eq(-b.rotation, 10.0 * EPS));

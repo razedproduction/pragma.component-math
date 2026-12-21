@@ -169,6 +169,14 @@ transforms, picking and gizmos — all three are done: see the [editor slice](#e
 - [ ] Performance targets: no measurement slower than glam's `scalar-math` build; the gap to glam's
       SIMD build reported in `docs/architecture.md`, and closed by batch functions where it matters
 - [ ] `cargo semver-checks` in PRs; the version becomes 0.5.0
+- [ ] Optional, only if the glam SIMD gap remains in batch functions: an intrinsics path for
+      the batch kernels (point and vector transforms over slices), now allowed by the owner for
+      measured optimizations (coordinator workspace `AGENTS.md`, "Component unsafe budgets").
+      Value types such as `Vec3` and `Mat4` stay scalar. Requires a decision amending #6 and #12
+      with the measured gain over the auto-vectorized batch code, a dedicated module or crate
+      with exact per-file counts in `[unsafe_budget]`, bit-identical results to the scalar path
+      (fixed reduction order, no `mul_add`; physics and replay depend on it), equivalence tests
+      and Miri on the scalar fallback
 
 ## M6 — 1.0.0 📋
 

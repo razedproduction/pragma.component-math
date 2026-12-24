@@ -6,7 +6,7 @@
 //! operations must match everywhere; the kernel must differ exactly on the pinned list.
 //!
 //! The tests are `#[ignore]`: each takes seconds in a release build and many minutes in debug. CI
-//! runs them in the release job (`cargo test --release -- --include-ignored`). Locally:
+//! runs them in the job `exhaustive`, in three parts. Locally:
 //!
 //! ```text
 //! cargo test -p pragma_math --release --test exhaustive -- --include-ignored

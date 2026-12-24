@@ -170,10 +170,13 @@ proptest! {
 
     #[test]
     fn powi_follows_pow_closely(x in 0.5f64..2.0, n in -40i32..=40) {
-        // Each of the ≤ 2·log2|n| multiplications rounds once.
+        // Every multiplication rounds once, by half an epsilon at most, but a square doubles the
+        // error of its base: together |n| − 1 roundings, as if multiplied one by one. The
+        // reciprocal adds one, `libm` two, and one is for the terms of higher order.
+        let bound = f64::from(n.abs() + 3) * 0.5 * f64::EPSILON;
         let got = scalar::powi(x, n);
         let want = libm::pow(x, f64::from(n));
-        prop_assert!((got - want).abs() <= want.abs() * 16.0 * f64::EPSILON, "{} {}", got, want);
+        prop_assert!((got - want).abs() <= want.abs() * bound, "{} {}", got, want);
         prop_assert_eq!(scalar::powi(x, 0), 1.0);
         prop_assert_eq!(scalar::powi(x, 1), x);
         prop_assert_eq!(scalar::powi(x, 2), x * x);
